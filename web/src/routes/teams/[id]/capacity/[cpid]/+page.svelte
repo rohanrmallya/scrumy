@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type CapacityPlan, type TeamMember, type Sprint, type CapacitySummary } from '$lib/api';
 
@@ -47,17 +47,26 @@
   let editSprintEnd = $state('');
   let savingSprint = $state(false);
 
-  onMount(async () => {
-    if (!isNew) {
-      try {
-        cp = await api.capacity.get(teamID, cpID);
-        // Expand first sprint by default
-        if (cp.sprints?.length) expandedSprints = new Set([cp.sprints[0].id]);
-        await refreshSummary();
-      } catch (e: any) { error = e.message; }
-      finally { loading = false; }
-    }
+  // SvelteKit reuses this component when going from /capacity/new to /capacity/<id>,
+  // so load whenever the plan ID changes rather than only on mount.
+  $effect(() => {
+    const team = teamID!;
+    const id = cpID!;
+    if (id !== 'new') untrack(() => load(team, id));
   });
+
+  async function load(team: string, id: string) {
+    loading = true;
+    error = '';
+    summary = null;
+    try {
+      cp = await api.capacity.get(team, id);
+      // Expand first sprint by default
+      if (cp.sprints?.length) expandedSprints = new Set([cp.sprints[0].id]);
+      await refreshSummary();
+    } catch (e: any) { error = e.message; }
+    finally { loading = false; }
+  }
 
   async function refreshSummary() {
     if (isNew || !cp.id) return;
