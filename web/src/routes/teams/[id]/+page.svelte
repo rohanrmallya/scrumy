@@ -1412,7 +1412,7 @@
           </div>
           <div class="form-group">
             <label class="label" style="font-size:11px; margin-bottom:6px;" for="mate-jira-id">Jira Account ID / Key (optional, synced from Jira)</label>
-            <input id="mate-jira-id" class="input" style="padding:10px; font-size:13px; font-family:monospace;" bind:value={mateJiraID} placeholder="Auto-captured or optional" />
+            <input id="mate-jira-id" class="input" style="padding:10px; font-size:13px; font-family:monospace;" bind:value={mateJiraID} placeholder="Leave blank to look up by email on save" />
           </div>
         </div>
 

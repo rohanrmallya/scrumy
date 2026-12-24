@@ -268,3 +268,64 @@ func TestSnapshotRefresh_ZeroLogMembers(t *testing.T) {
 		t.Errorf("David NonLogger was not found in ZeroLogMembers: %+v", latestHistory.ZeroLogMembers)
 	}
 }
+
+func TestTeamMates_FetchJiraAccountID(t *testing.T) {
+	database, _, teamsH, _ := setupTestDB(t)
+
+	jiraSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query().Get("query"); q != "nobody@company.com" {
+			_ = json.NewEncoder(w).Encode([]map[string]string{{"accountId": "acc-" + q, "accountType": "atlassian", "emailAddress": q}})
+			return
+		}
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer jiraSrv.Close()
+
+	teamID := "team-mate-lookup"
+	if _, err := database.Exec(`INSERT INTO teams (id, name, jira_url, jira_user, jira_token) VALUES (?, 'Lookup', ?, 'u', 't')`, teamID, jiraSrv.URL); err != nil {
+		t.Fatalf("insert team failed: %v", err)
+	}
+	admin := &models.User{ID: "admin-lookup", Username: "lookup-lead", Role: "user"}
+	_, _ = database.Exec(`INSERT INTO users (id, username, password_hash, role) VALUES (?, ?, 'hash', ?)`, admin.ID, admin.Username, admin.Role)
+	_, _ = database.Exec(`INSERT INTO team_admins (team_id, user_id) VALUES (?, ?)`, teamID, admin.ID)
+
+	call := func(handler http.HandlerFunc, mateID string, body any) {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequest("POST", "/", bytes.NewReader(b))
+		rctx := chi.NewRouteContext()
+		rctx.URLParams.Add("teamID", teamID)
+		rctx.URLParams.Add("mateID", mateID)
+		ctx := context.WithValue(req.Context(), userContextKey, admin)
+		req = req.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rctx))
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+	check := func(name, want string) {
+		t.Helper()
+		var got string
+		if err := database.QueryRow(`SELECT jira_account_id FROM team_mates WHERE team_id = ? AND name = ?`, teamID, name).Scan(&got); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got != want {
+			t.Errorf("%s: jira_account_id = %q, want %q", name, got, want)
+		}
+	}
+
+	call(teamsH.AddMate, "", map[string]string{"name": "Added", "email": "a@company.com"})
+	check("Added", "acc-a@company.com")
+	call(teamsH.AddMate, "", map[string]string{"name": "Typed", "email": "t@company.com", "jira_account_id": "manual"})
+	check("Typed", "manual")
+	call(teamsH.AddMate, "", map[string]string{"name": "Unknown", "email": "nobody@company.com"})
+	check("Unknown", "")
+	call(teamsH.BulkAddMates, "", []map[string]string{{"name": "Bulk", "email": "b@company.com"}})
+	check("Bulk", "acc-b@company.com")
+
+	var unknownID string
+	_ = database.QueryRow(`SELECT id FROM team_mates WHERE name = 'Unknown'`).Scan(&unknownID)
+	call(teamsH.UpdateMate, unknownID, map[string]string{"name": "Unknown", "email": "u@company.com"})
+	check("Unknown", "acc-u@company.com")
+}

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"log"
 	"net/http"
 	"scrumy/internal/models"
 	"strings"
@@ -10,6 +11,24 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
+
+// jiraAccountResolver returns a best-effort email to Jira account ID lookup for the
+// team. It yields "" when Jira is not configured or has no unique match, so saving a
+// team mate never depends on Jira.
+func (h *TeamsHandler) jiraAccountResolver(teamID string) func(email string) string {
+	client, _, _, err := (&JiraHandler{DB: h.DB}).getClientForTeam(teamID)
+	return func(email string) string {
+		if err != nil || email == "" {
+			return ""
+		}
+		accountID, lookupErr := client.FindAccountIDByEmail(email)
+		if lookupErr != nil {
+			log.Printf("team %s: Jira account lookup: %v", teamID, lookupErr)
+			return ""
+		}
+		return accountID
+	}
+}
 
 func (h *TeamsHandler) findUserIDForMate(email, jiraAccountID string) *string {
 	email = strings.TrimSpace(email)
@@ -105,6 +124,9 @@ func (h *TeamsHandler) AddMate(w http.ResponseWriter, r *http.Request) {
 	avatarURL := strings.TrimSpace(req.AvatarURL)
 
 	mateID := uuid.New().String()
+	if jiraAccountID == "" {
+		jiraAccountID = h.jiraAccountResolver(teamID)(email)
+	}
 	linkedUserID := h.findUserIDForMate(email, jiraAccountID)
 
 	_, err := h.DB.Exec(`
@@ -170,6 +192,7 @@ func (h *TeamsHandler) BulkAddMates(w http.ResponseWriter, r *http.Request) {
 	}
 
 	addedCount := 0
+	resolveAccountID := h.jiraAccountResolver(teamID)
 	for _, item := range items {
 		name := strings.TrimSpace(item.Name)
 		if name == "" {
@@ -180,6 +203,9 @@ func (h *TeamsHandler) BulkAddMates(w http.ResponseWriter, r *http.Request) {
 		role := strings.TrimSpace(item.Role)
 		avatarURL := strings.TrimSpace(item.AvatarURL)
 
+		if jiraAccountID == "" {
+			jiraAccountID = resolveAccountID(email)
+		}
 		linkedUserID := h.findUserIDForMate(email, jiraAccountID)
 		id := uuid.New().String()
 
@@ -231,6 +257,9 @@ func (h *TeamsHandler) UpdateMate(w http.ResponseWriter, r *http.Request) {
 	role := strings.TrimSpace(req.Role)
 	avatarURL := strings.TrimSpace(req.AvatarURL)
 
+	if jiraAccountID == "" {
+		jiraAccountID = h.jiraAccountResolver(teamID)(email)
+	}
 	linkedUserID := h.findUserIDForMate(email, jiraAccountID)
 
 	res, err := h.DB.Exec(`
