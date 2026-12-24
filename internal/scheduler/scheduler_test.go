@@ -66,3 +66,11 @@ func TestIsSnapshotActive(t *testing.T) {
 		t.Errorf("expected active=false, status='expired', got %v, %s", active, status)
 	}
 }
+
+func TestNextRunValueUsesScheduleTimezone(t *testing.T) {
+	// 2026-10-28 02:00 UTC is 07:30 in India, so 09:00 IST is later the same day.
+	from := time.Date(2026, 10, 28, 2, 0, 0, 0, time.UTC)
+	if got, want := NextRunValue("09:00", "Asia/Kolkata", from), "2026-10-28 03:30:00"; got != want {
+		t.Errorf("expected %s, got %s", want, got)
+	}
+}

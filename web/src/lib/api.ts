@@ -296,6 +296,7 @@ export interface JiraSnapshot {
 	data: JiraSnapshotData;
 	auto_refresh_enabled?: boolean;
 	auto_refresh_time?: string;
+	auto_refresh_timezone?: string;
 	next_run_at?: string;
 	last_auto_refreshed_at?: string;
 	last_auto_refresh_status?: string;
@@ -335,6 +336,7 @@ export interface AutoRefreshJobInfo {
 	date_status: 'active' | 'upcoming' | 'expired';
 	auto_refresh_enabled: boolean;
 	auto_refresh_time: string;
+	auto_refresh_timezone?: string;
 	next_run_at?: string;
 	last_auto_refreshed_at?: string;
 	last_auto_refresh_status?: string;
@@ -438,10 +440,10 @@ export const api = {
 	jira: {
 		saveSettings: (teamID: string, settings: JiraSettings) => put<{ updated: boolean }>(`/teams/${teamID}/jira/settings`, settings),
 		testConnection: (teamID: string, settings: Partial<JiraSettings>) => post<{ ok: boolean }>(`/teams/${teamID}/jira/test-connection`, settings),
-		createSnapshot: (teamID: string, body: { name: string; start_date: string; end_date: string; all_worklogs: boolean; auto_refresh_enabled?: boolean; auto_refresh_time?: string }) => post<JiraSnapshot>(`/teams/${teamID}/jira/snapshots`, body),
+		createSnapshot: (teamID: string, body: { name: string; start_date: string; end_date: string; all_worklogs: boolean; auto_refresh_enabled?: boolean; auto_refresh_time?: string; auto_refresh_timezone?: string }) => post<JiraSnapshot>(`/teams/${teamID}/jira/snapshots`, body),
 		listSnapshots: (teamID: string) => get<JiraSnapshot[]>(`/teams/${teamID}/jira/snapshots`),
 		getSnapshot: (teamID: string, id: string) => get<JiraSnapshot>(`/teams/${teamID}/jira/snapshots/${id}`),
-		updateSnapshot: (teamID: string, id: string, body: { name: string; start_date: string; end_date: string; auto_refresh_enabled?: boolean; auto_refresh_time?: string }) => put<JiraSnapshot>(`/teams/${teamID}/jira/snapshots/${id}`, body),
+		updateSnapshot: (teamID: string, id: string, body: { name: string; start_date: string; end_date: string; auto_refresh_enabled?: boolean; auto_refresh_time?: string; auto_refresh_timezone?: string }) => put<JiraSnapshot>(`/teams/${teamID}/jira/snapshots/${id}`, body),
 		refreshSnapshot: (teamID: string, id: string) => post<JiraSnapshot>(`/teams/${teamID}/jira/snapshots/${id}/refresh`),
 		deleteSnapshot: (teamID: string, id: string) => del<{ deleted: boolean }>(`/teams/${teamID}/jira/snapshots/${id}`),
 		toggleIssuePlanned: (teamID: string, snapshotID: string, issueKey: string, is_unplanned?: boolean) =>
@@ -458,7 +460,7 @@ export const api = {
 		updateAutoRefresh: (
 			teamID: string,
 			snapshotID: string,
-			body: { auto_refresh_enabled: boolean; auto_refresh_time?: string } | boolean,
+			body: { auto_refresh_enabled: boolean; auto_refresh_time?: string; auto_refresh_timezone?: string } | boolean,
 			time?: string
 		) => {
 			const payload = typeof body === 'boolean'

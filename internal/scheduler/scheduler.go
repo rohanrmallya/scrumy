@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // zone database for hosts that ship without one
 )
 
 type RefreshFunc func(teamID, snapshotID, triggerType string) error
@@ -42,6 +43,21 @@ func CalculateNextRun(dailyTime string, from time.Time) time.Time {
 		return targetToday
 	}
 	return targetToday.AddDate(0, 0, 1)
+}
+
+// Location resolves a schedule's IANA timezone. Empty or unknown names mean server local time.
+func Location(timezone string) *time.Location {
+	if timezone != "" {
+		if loc, err := time.LoadLocation(timezone); err == nil {
+			return loc
+		}
+	}
+	return time.Local
+}
+
+// NextRunValue returns the next_run_at value (stored in UTC) for a daily HH:MM schedule in the given timezone.
+func NextRunValue(dailyTime, timezone string, from time.Time) string {
+	return CalculateNextRun(dailyTime, from.In(Location(timezone))).UTC().Format("2006-01-02 15:04:05")
 }
 
 // IsSnapshotActive reports whether today falls within [startDate, endDate].
@@ -123,6 +139,7 @@ type jobCandidate struct {
 	startDate       string
 	endDate         string
 	autoRefreshTime string
+	timezone        string
 	nextRunAt       sql.NullString
 }
 
@@ -131,7 +148,7 @@ func (s *Scheduler) checkDueJobs() {
 	nowStr := now.Format("2006-01-02 15:04:05")
 
 	rows, err := s.db.Query(`
-		SELECT id, team_id, name, start_date, end_date, auto_refresh_time, next_run_at
+		SELECT id, team_id, name, start_date, end_date, auto_refresh_time, auto_refresh_timezone, next_run_at
 		FROM jira_snapshots
 		WHERE auto_refresh_enabled = 1
 	`)
@@ -144,7 +161,7 @@ func (s *Scheduler) checkDueJobs() {
 	var candidates []jobCandidate
 	for rows.Next() {
 		var j jobCandidate
-		if err := rows.Scan(&j.id, &j.teamID, &j.name, &j.startDate, &j.endDate, &j.autoRefreshTime, &j.nextRunAt); err == nil {
+		if err := rows.Scan(&j.id, &j.teamID, &j.name, &j.startDate, &j.endDate, &j.autoRefreshTime, &j.timezone, &j.nextRunAt); err == nil {
 			candidates = append(candidates, j)
 		}
 	}
@@ -152,21 +169,19 @@ func (s *Scheduler) checkDueJobs() {
 	for _, j := range candidates {
 		// If next_run_at is unset or unparseable, initialize it
 		if !j.nextRunAt.Valid || strings.TrimSpace(j.nextRunAt.String) == "" {
-			nextRun := CalculateNextRun(j.autoRefreshTime, now)
 			_, _ = s.db.Exec(`UPDATE jira_snapshots SET next_run_at = ? WHERE id = ?`,
-				nextRun.Format("2006-01-02 15:04:05"), j.id)
+				NextRunValue(j.autoRefreshTime, j.timezone, now), j.id)
 			continue
 		}
 
-		nextRunTime, parseErr := time.ParseInLocation("2006-01-02 15:04:05", j.nextRunAt.String, now.Location())
+		nextRunTime, parseErr := time.Parse("2006-01-02 15:04:05", j.nextRunAt.String) // UTC
 		if parseErr != nil {
 			nextRunTime, parseErr = time.Parse(time.RFC3339, j.nextRunAt.String)
 		}
 		if parseErr != nil {
 			// Fallback: reset next_run_at
-			nextRun := CalculateNextRun(j.autoRefreshTime, now)
 			_, _ = s.db.Exec(`UPDATE jira_snapshots SET next_run_at = ? WHERE id = ?`,
-				nextRun.Format("2006-01-02 15:04:05"), j.id)
+				NextRunValue(j.autoRefreshTime, j.timezone, now), j.id)
 			continue
 		}
 

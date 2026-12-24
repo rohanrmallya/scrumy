@@ -37,6 +37,12 @@ func parseDBTime(str string) *time.Time {
 	return nil
 }
 
+// validTimezone accepts an IANA zone name, or empty for server local time.
+func validTimezone(name string) bool {
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
 type JiraHandler struct {
 	DB   *db.DB
 	Auth *AuthHandler
@@ -162,6 +168,7 @@ func (h *JiraHandler) CreateSnapshot(w http.ResponseWriter, r *http.Request) {
 		AllWorklogs        bool   `json:"all_worklogs"`
 		AutoRefreshEnabled bool   `json:"auto_refresh_enabled"`
 		AutoRefreshTime    string `json:"auto_refresh_time"`
+		Timezone           string `json:"auto_refresh_timezone"`
 	}
 	if err := decode(r, &body); err != nil || body.Name == "" || body.StartDate == "" || body.EndDate == "" {
 		respondErr(w, 400, "name, start_date, and end_date are required")
@@ -170,6 +177,10 @@ func (h *JiraHandler) CreateSnapshot(w http.ResponseWriter, r *http.Request) {
 
 	if body.AutoRefreshTime == "" {
 		body.AutoRefreshTime = "09:00"
+	}
+	if !validTimezone(body.Timezone) {
+		respondErr(w, 400, "invalid timezone")
+		return
 	}
 
 	client, jql, spField, err := h.getClientForTeam(teamID)
@@ -193,17 +204,16 @@ func (h *JiraHandler) CreateSnapshot(w http.ResponseWriter, r *http.Request) {
 	id := uuid.NewString()
 	var nextRunAtVal sql.NullString
 	if body.AutoRefreshEnabled {
-		nextRun := scheduler.CalculateNextRun(body.AutoRefreshTime, time.Now())
-		nextRunAtVal = sql.NullString{String: nextRun.Format("2006-01-02 15:04:05"), Valid: true}
+		nextRunAtVal = sql.NullString{String: scheduler.NextRunValue(body.AutoRefreshTime, body.Timezone, time.Now()), Valid: true}
 	}
 
 	_, err = h.DB.Exec(`
 		INSERT INTO jira_snapshots (
 			id, team_id, name, start_date, end_date, all_worklogs, data,
-			auto_refresh_enabled, auto_refresh_time, next_run_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone, next_run_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, id, teamID, body.Name, body.StartDate, body.EndDate, body.AllWorklogs, string(jsonData),
-		body.AutoRefreshEnabled, body.AutoRefreshTime, nextRunAtVal)
+		body.AutoRefreshEnabled, body.AutoRefreshTime, body.Timezone, nextRunAtVal)
 	if err != nil {
 		respondErr(w, 500, err.Error())
 		return
@@ -217,7 +227,7 @@ func (h *JiraHandler) ListSnapshots(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.DB.Query(`
 		SELECT id, team_id, name, start_date, end_date, all_worklogs,
-		       auto_refresh_enabled, auto_refresh_time, next_run_at,
+		       auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone, next_run_at,
 		       last_auto_refreshed_at, last_auto_refresh_status, last_auto_refresh_msg,
 		       created_at, updated_at
 		FROM jira_snapshots 
@@ -237,7 +247,7 @@ func (h *JiraHandler) ListSnapshots(w http.ResponseWriter, r *http.Request) {
 		var nextRunAt, lastAutoRefreshedAt sql.NullString
 		err := rows.Scan(
 			&s.ID, &s.TeamID, &s.Name, &s.StartDate, &s.EndDate, &s.AllWorklogs,
-			&s.AutoRefreshEnabled, &s.AutoRefreshTime, &nextRunAt,
+			&s.AutoRefreshEnabled, &s.AutoRefreshTime, &s.AutoRefreshTimezone, &nextRunAt,
 			&lastAutoRefreshedAt, &s.LastAutoRefreshStatus, &s.LastAutoRefreshMsg,
 			&createdAt, &updatedAt,
 		)
@@ -278,14 +288,14 @@ func (h *JiraHandler) fetchSnapshot(teamID, id string) (*models.JiraSnapshot, in
 	var nextRunAt, lastAutoRefreshedAt sql.NullString
 	err := h.DB.QueryRow(`
 		SELECT id, team_id, name, start_date, end_date, all_worklogs, data,
-		       auto_refresh_enabled, auto_refresh_time, next_run_at,
+		       auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone, next_run_at,
 		       last_auto_refreshed_at, last_auto_refresh_status, last_auto_refresh_msg,
 		       created_at, updated_at
 		FROM jira_snapshots 
 		WHERE id = ? AND team_id = ?
 	`, id, teamID).Scan(
 		&s.ID, &s.TeamID, &s.Name, &s.StartDate, &s.EndDate, &s.AllWorklogs, &dataStr,
-		&s.AutoRefreshEnabled, &s.AutoRefreshTime, &nextRunAt,
+		&s.AutoRefreshEnabled, &s.AutoRefreshTime, &s.AutoRefreshTimezone, &nextRunAt,
 		&lastAutoRefreshedAt, &s.LastAutoRefreshStatus, &s.LastAutoRefreshMsg,
 		&createdAt, &updatedAt,
 	)
@@ -735,19 +745,20 @@ func (h *JiraHandler) UpdateSnapshot(w http.ResponseWriter, r *http.Request) {
 		EndDate            string  `json:"end_date"`
 		AutoRefreshEnabled *bool   `json:"auto_refresh_enabled"`
 		AutoRefreshTime    *string `json:"auto_refresh_time"`
+		Timezone           *string `json:"auto_refresh_timezone"`
 	}
 	if err := decode(r, &body); err != nil || body.Name == "" || body.StartDate == "" || body.EndDate == "" {
 		respondErr(w, 400, "name, start_date, and end_date are required")
 		return
 	}
 
-	var oldName, oldStartDate, oldEndDate, oldDataStr, oldAutoRefreshTime string
+	var oldName, oldStartDate, oldEndDate, oldDataStr, oldAutoRefreshTime, timezone string
 	var allWorklogs, oldAutoRefreshEnabled bool
 	err := h.DB.QueryRow(`
-		SELECT name, start_date, end_date, all_worklogs, data, auto_refresh_enabled, auto_refresh_time
+		SELECT name, start_date, end_date, all_worklogs, data, auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone
 		FROM jira_snapshots 
 		WHERE id = ? AND team_id = ?
-	`, id, teamID).Scan(&oldName, &oldStartDate, &oldEndDate, &allWorklogs, &oldDataStr, &oldAutoRefreshEnabled, &oldAutoRefreshTime)
+	`, id, teamID).Scan(&oldName, &oldStartDate, &oldEndDate, &allWorklogs, &oldDataStr, &oldAutoRefreshEnabled, &oldAutoRefreshTime, &timezone)
 	if err == sql.ErrNoRows {
 		respondErr(w, 404, "snapshot not found")
 		return
@@ -811,30 +822,37 @@ func (h *JiraHandler) UpdateSnapshot(w http.ResponseWriter, r *http.Request) {
 		autoRefreshTime = "09:00"
 	}
 
+	if body.Timezone != nil && *body.Timezone != "" {
+		if !validTimezone(*body.Timezone) {
+			respondErr(w, 400, "invalid timezone")
+			return
+		}
+		timezone = *body.Timezone
+	}
+
 	var nextRunAtVal sql.NullString
 	if autoRefreshEnabled {
-		nextRun := scheduler.CalculateNextRun(autoRefreshTime, time.Now())
-		nextRunAtVal = sql.NullString{String: nextRun.Format("2006-01-02 15:04:05"), Valid: true}
+		nextRunAtVal = sql.NullString{String: scheduler.NextRunValue(autoRefreshTime, timezone, time.Now()), Valid: true}
 	}
 
 	if dataJson != nil {
 		_, err = h.DB.Exec(`
 			UPDATE jira_snapshots 
 			SET name = ?, start_date = ?, end_date = ?, data = ?,
-			    auto_refresh_enabled = ?, auto_refresh_time = ?, next_run_at = ?,
+			    auto_refresh_enabled = ?, auto_refresh_time = ?, auto_refresh_timezone = ?, next_run_at = ?,
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = ? AND team_id = ?
 		`, body.Name, body.StartDate, body.EndDate, *dataJson,
-			autoRefreshEnabled, autoRefreshTime, nextRunAtVal, id, teamID)
+			autoRefreshEnabled, autoRefreshTime, timezone, nextRunAtVal, id, teamID)
 	} else {
 		_, err = h.DB.Exec(`
 			UPDATE jira_snapshots 
 			SET name = ?, start_date = ?, end_date = ?,
-			    auto_refresh_enabled = ?, auto_refresh_time = ?, next_run_at = ?,
+			    auto_refresh_enabled = ?, auto_refresh_time = ?, auto_refresh_timezone = ?, next_run_at = ?,
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = ? AND team_id = ?
 		`, body.Name, body.StartDate, body.EndDate,
-			autoRefreshEnabled, autoRefreshTime, nextRunAtVal, id, teamID)
+			autoRefreshEnabled, autoRefreshTime, timezone, nextRunAtVal, id, teamID)
 	}
 
 	if err != nil {
@@ -913,23 +931,23 @@ func (h *JiraHandler) ToggleIssuePlanned(w http.ResponseWriter, r *http.Request)
 func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string) (*models.JiraAutoRefreshAudit, error) {
 	startTime := time.Now()
 
-	var name, startDate, endDate, autoRefreshTime string
+	var name, startDate, endDate, autoRefreshTime, timezone string
 	var enabled bool
 	err := h.DB.QueryRow(`
-		SELECT name, start_date, end_date, auto_refresh_enabled, auto_refresh_time
+		SELECT name, start_date, end_date, auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone
 		FROM jira_snapshots
 		WHERE id = ? AND team_id = ?
-	`, snapshotID, teamID).Scan(&name, &startDate, &endDate, &enabled, &autoRefreshTime)
+	`, snapshotID, teamID).Scan(&name, &startDate, &endDate, &enabled, &autoRefreshTime, &timezone)
 	if err != nil {
 		return nil, fmt.Errorf("snapshot not found: %w", err)
 	}
 
-	isActive, dateStatus := scheduler.IsSnapshotActive(startDate, endDate, startTime)
+	isActive, dateStatus := scheduler.IsSnapshotActive(startDate, endDate, startTime.In(scheduler.Location(timezone)))
 
 	// Refresh only between active dates and not after this
 	if triggerType == "scheduled" && !isActive {
 		msg := fmt.Sprintf("Auto-refresh skipped: snapshot active window is %s to %s (currently %s)", startDate, endDate, dateStatus)
-		nextRun := scheduler.CalculateNextRun(autoRefreshTime, startTime)
+		nextRun := scheduler.NextRunValue(autoRefreshTime, timezone, startTime)
 
 		auditID := uuid.NewString()
 		_, _ = h.DB.Exec(`
@@ -944,7 +962,7 @@ func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string)
 			    last_auto_refresh_msg = ?,
 			    next_run_at = ?
 			WHERE id = ? AND team_id = ?
-		`, msg, nextRun.Format("2006-01-02 15:04:05"), snapshotID, teamID)
+		`, msg, nextRun, snapshotID, teamID)
 
 		return &models.JiraAutoRefreshAudit{
 			ID:           auditID,
@@ -960,7 +978,7 @@ func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string)
 
 	snap, _, err := h.executeSnapshotRefresh(teamID, snapshotID)
 	durationMs := time.Since(startTime).Milliseconds()
-	nextRun := scheduler.CalculateNextRun(autoRefreshTime, startTime)
+	nextRun := scheduler.NextRunValue(autoRefreshTime, timezone, startTime)
 
 	if err != nil {
 		errMsg := err.Error()
@@ -978,7 +996,7 @@ func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string)
 			    last_auto_refresh_msg = ?,
 			    next_run_at = ?
 			WHERE id = ? AND team_id = ?
-		`, errMsg, nextRun.Format("2006-01-02 15:04:05"), snapshotID, teamID)
+		`, errMsg, nextRun, snapshotID, teamID)
 
 		return &models.JiraAutoRefreshAudit{
 			ID:           auditID,
@@ -1023,7 +1041,7 @@ func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string)
 		    last_auto_refresh_msg = ?,
 		    next_run_at = ?
 		WHERE id = ? AND team_id = ?
-	`, successMsg, nextRun.Format("2006-01-02 15:04:05"), snapshotID, teamID)
+	`, successMsg, nextRun, snapshotID, teamID)
 
 	return &models.JiraAutoRefreshAudit{
 		ID:              auditID,
@@ -1054,8 +1072,9 @@ func (h *JiraHandler) UpdateAutoRefreshSettings(w http.ResponseWriter, r *http.R
 	}
 
 	var body struct {
-		Enabled bool   `json:"auto_refresh_enabled"`
-		Time    string `json:"auto_refresh_time"`
+		Enabled  bool   `json:"auto_refresh_enabled"`
+		Time     string `json:"auto_refresh_time"`
+		Timezone string `json:"auto_refresh_timezone"`
 	}
 	bodyBytes, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -1081,21 +1100,29 @@ func (h *JiraHandler) UpdateAutoRefreshSettings(w http.ResponseWriter, r *http.R
 		}
 	}
 
+	if !validTimezone(body.Timezone) {
+		respondErr(w, 400, "invalid timezone")
+		return
+	}
+	if body.Timezone == "" {
+		_ = h.DB.QueryRow(`SELECT auto_refresh_timezone FROM jira_snapshots WHERE id = ? AND team_id = ?`, snapshotID, teamID).Scan(&body.Timezone)
+	}
+
 	now := time.Now()
 	var nextRunAtVal sql.NullString
 	if body.Enabled {
-		nextRun := scheduler.CalculateNextRun(body.Time, now)
-		nextRunAtVal = sql.NullString{String: nextRun.Format("2006-01-02 15:04:05"), Valid: true}
+		nextRunAtVal = sql.NullString{String: scheduler.NextRunValue(body.Time, body.Timezone, now), Valid: true}
 	}
 
 	res, err := h.DB.Exec(`
 		UPDATE jira_snapshots
 		SET auto_refresh_enabled = ?,
 		    auto_refresh_time = ?,
+		    auto_refresh_timezone = ?,
 		    next_run_at = ?,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND team_id = ?
-	`, body.Enabled, body.Time, nextRunAtVal, snapshotID, teamID)
+	`, body.Enabled, body.Time, body.Timezone, nextRunAtVal, snapshotID, teamID)
 	if err != nil {
 		respondErr(w, 500, err.Error())
 		return
@@ -1199,7 +1226,7 @@ func (h *JiraHandler) GetTeamAutoRefreshJobs(w http.ResponseWriter, r *http.Requ
 
 	rows, err := h.DB.Query(`
 		SELECT id, team_id, name, start_date, end_date,
-		       auto_refresh_enabled, auto_refresh_time, next_run_at,
+		       auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone, next_run_at,
 		       last_auto_refreshed_at, last_auto_refresh_status, last_auto_refresh_msg
 		FROM jira_snapshots
 		WHERE team_id = ?
@@ -1222,7 +1249,7 @@ func (h *JiraHandler) GetTeamAutoRefreshJobs(w http.ResponseWriter, r *http.Requ
 		var nextRunAt, lastAutoRefreshedAt sql.NullString
 		err := rows.Scan(
 			&job.SnapshotID, &job.TeamID, &job.SnapshotName, &job.StartDate, &job.EndDate,
-			&job.AutoRefreshEnabled, &job.AutoRefreshTime, &nextRunAt,
+			&job.AutoRefreshEnabled, &job.AutoRefreshTime, &job.AutoRefreshTimezone, &nextRunAt,
 			&lastAutoRefreshedAt, &job.LastAutoRefreshStatus, &job.LastAutoRefreshMsg,
 		)
 		if err != nil {
@@ -1235,7 +1262,7 @@ func (h *JiraHandler) GetTeamAutoRefreshJobs(w http.ResponseWriter, r *http.Requ
 		if lastAutoRefreshedAt.Valid {
 			job.LastAutoRefreshedAt = parseDBTime(lastAutoRefreshedAt.String)
 		}
-		job.IsActive, job.DateStatus = scheduler.IsSnapshotActive(job.StartDate, job.EndDate, now)
+		job.IsActive, job.DateStatus = scheduler.IsSnapshotActive(job.StartDate, job.EndDate, now.In(scheduler.Location(job.AutoRefreshTimezone)))
 		jobs = append(jobs, job)
 	}
 	if jobs == nil {
@@ -1321,7 +1348,7 @@ func (h *JiraHandler) GetAllAutoRefreshJobs(w http.ResponseWriter, r *http.Reque
 
 	rows, err := h.DB.Query(`
 		SELECT s.id, s.team_id, s.name, t.name, s.start_date, s.end_date,
-		       s.auto_refresh_enabled, s.auto_refresh_time, s.next_run_at,
+		       s.auto_refresh_enabled, s.auto_refresh_time, s.auto_refresh_timezone, s.next_run_at,
 		       s.last_auto_refreshed_at, s.last_auto_refresh_status, s.last_auto_refresh_msg,
 		       t.jira_url, t.jira_user, t.jira_token
 		FROM jira_snapshots s
@@ -1342,7 +1369,7 @@ func (h *JiraHandler) GetAllAutoRefreshJobs(w http.ResponseWriter, r *http.Reque
 		var jURL, jUser, jToken string
 		err := rows.Scan(
 			&job.SnapshotID, &job.TeamID, &job.SnapshotName, &job.TeamName, &job.StartDate, &job.EndDate,
-			&job.AutoRefreshEnabled, &job.AutoRefreshTime, &nextRunAt,
+			&job.AutoRefreshEnabled, &job.AutoRefreshTime, &job.AutoRefreshTimezone, &nextRunAt,
 			&lastAutoRefreshedAt, &job.LastAutoRefreshStatus, &job.LastAutoRefreshMsg,
 			&jURL, &jUser, &jToken,
 		)
@@ -1357,7 +1384,7 @@ func (h *JiraHandler) GetAllAutoRefreshJobs(w http.ResponseWriter, r *http.Reque
 			job.LastAutoRefreshedAt = parseDBTime(lastAutoRefreshedAt.String)
 		}
 		job.JiraConfigured = (jURL != "" && jUser != "" && jToken != "")
-		job.IsActive, job.DateStatus = scheduler.IsSnapshotActive(job.StartDate, job.EndDate, now)
+		job.IsActive, job.DateStatus = scheduler.IsSnapshotActive(job.StartDate, job.EndDate, now.In(scheduler.Location(job.AutoRefreshTimezone)))
 		jobs = append(jobs, job)
 	}
 	if jobs == nil {
@@ -1479,4 +1506,3 @@ func (h *JiraHandler) SuperAdminRunAutoRefresh(w http.ResponseWriter, r *http.Re
 	}
 	respond(w, 200, map[string]any{"ok": true, "audit": audit})
 }
-

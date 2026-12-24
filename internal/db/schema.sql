@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS jira_snapshots (
     data                     TEXT NOT NULL DEFAULT '{}', -- JSON blob
     auto_refresh_enabled     INTEGER NOT NULL DEFAULT 0,
     auto_refresh_time        TEXT NOT NULL DEFAULT '09:00',
-    next_run_at              DATETIME,
+    auto_refresh_timezone    TEXT NOT NULL DEFAULT '', -- IANA zone of auto_refresh_time, '' = server local
+    next_run_at              DATETIME, -- UTC
     last_auto_refreshed_at   DATETIME,
     last_auto_refresh_status TEXT NOT NULL DEFAULT '',
     last_auto_refresh_msg    TEXT NOT NULL DEFAULT '',

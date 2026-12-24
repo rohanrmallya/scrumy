@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localScheduleTime, timezoneLabel } from '$lib/schedule';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import {
@@ -711,7 +712,7 @@
                         </div>
                       </td>
                       <td style="padding:10px 16px; font-weight:600;">
-                        ⏰ {job.auto_refresh_time}
+                        ⏰ {localScheduleTime(job)} {timezoneLabel()}
                       </td>
                       <td style="padding:10px 16px; font-family:ui-monospace, monospace; color:var(--c-text-2);">
                         {formatDateTime(job.next_run_at)}

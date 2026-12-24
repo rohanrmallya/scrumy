@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localScheduleTime, scheduleFields, timezoneLabel } from '$lib/schedule';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { api, type JiraSnapshot, type Team, type AutoRefreshJobInfo, type JiraAutoRefreshAudit } from '$lib/api';
@@ -123,7 +124,7 @@
     editSnapshotStart = s.start_date;
     editSnapshotEnd = s.end_date;
     editSnapshotAutoRefresh = !!s.auto_refresh_enabled;
-    editSnapshotAutoRefreshTime = s.auto_refresh_time || '09:00';
+    editSnapshotAutoRefreshTime = localScheduleTime(s);
     editSnapshotError = '';
   }
 
@@ -141,7 +142,7 @@
         start_date: editSnapshotStart,
         end_date: editSnapshotEnd,
         auto_refresh_enabled: editSnapshotAutoRefresh,
-        auto_refresh_time: editSnapshotAutoRefreshTime,
+        ...scheduleFields(editSnapshotAutoRefreshTime, activeEditSnapshot),
       });
       snapshots = snapshots.map(s => s.id === updated.id ? updated : s);
       activeEditSnapshot = null;
@@ -166,9 +167,9 @@
       } else {
         await api.jira.updateAutoRefresh(teamID, job.snapshot_id, {
           auto_refresh_enabled: true,
-          auto_refresh_time: job.auto_refresh_time || '09:00',
+          ...scheduleFields(localScheduleTime(job), job),
         });
-        notice = `Auto-refresh enabled for "${job.snapshot_name}" (daily at ${job.auto_refresh_time || '09:00'}).`;
+        notice = `Auto-refresh enabled for "${job.snapshot_name}" (daily at ${localScheduleTime(job)} ${timezoneLabel()}).`;
       }
       await refreshJobsAndAudits();
       const sn = await api.jira.listSnapshots(teamID);
@@ -399,7 +400,7 @@
                     </a>
                     {#if s.auto_refresh_enabled}
                       <span class="badge badge-primary" style="font-size:11px; padding:3px 8px; font-weight:500;">
-                        ⏰ Daily at {s.auto_refresh_time || '09:00'}
+                        ⏰ Daily at {localScheduleTime(s)} {timezoneLabel()}
                       </span>
                     {:else}
                       <span class="badge" style="background:var(--c-bg-2); color:var(--c-text-muted); font-size:11px; padding:3px 8px;">
@@ -521,7 +522,7 @@
                     <td>
                       {#if job.auto_refresh_enabled}
                         <div style="display:flex; align-items:center; gap:6px;">
-                          <span class="badge badge-primary" style="font-size:11px;">⏰ Daily at {job.auto_refresh_time}</span>
+                          <span class="badge badge-primary" style="font-size:11px;">⏰ Daily at {localScheduleTime(job)} {timezoneLabel()}</span>
                         </div>
                       {:else}
                         <span class="badge" style="background:var(--c-bg-2); color:var(--c-text-muted); font-size:11px;">Disabled</span>
@@ -739,7 +740,7 @@
             </label>
             {#if editSnapshotAutoRefresh}
               <div style="margin-top:10px; display:flex; align-items:center; gap:10px;">
-                <label class="label" style="font-size:11px; margin:0; white-space:nowrap;">Daily Time (24h)</label>
+                <label class="label" style="font-size:11px; margin:0; white-space:nowrap;">Daily Time ({timezoneLabel()})</label>
                 <input type="time" class="input" style="padding:6px 10px; font-size:12px; width:auto;" bind:value={editSnapshotAutoRefreshTime} />
               </div>
               <p class="text-xs text-muted" style="margin-top:6px; font-size:11px;">

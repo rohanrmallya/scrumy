@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localScheduleTime, scheduleFields, timezoneLabel } from '$lib/schedule';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -333,7 +334,7 @@
         end_date: newSnapshotEnd,
         all_worklogs: false,
         auto_refresh_enabled: newSnapshotAutoRefresh,
-        auto_refresh_time: newSnapshotAutoRefreshTime,
+        ...scheduleFields(newSnapshotAutoRefreshTime),
       });
       snapshots = [snap, ...snapshots];
       showCreateSnapshotForm = false;
@@ -378,7 +379,7 @@
     editSnapshotStart = s.start_date;
     editSnapshotEnd = s.end_date;
     editSnapshotAutoRefresh = !!s.auto_refresh_enabled;
-    editSnapshotAutoRefreshTime = s.auto_refresh_time || '09:00';
+    editSnapshotAutoRefreshTime = localScheduleTime(s);
     editSnapshotError = '';
   }
 
@@ -396,7 +397,7 @@
         start_date: editSnapshotStart,
         end_date: editSnapshotEnd,
         auto_refresh_enabled: editSnapshotAutoRefresh,
-        auto_refresh_time: editSnapshotAutoRefreshTime,
+        ...scheduleFields(editSnapshotAutoRefreshTime, activeEditSnapshot),
       });
       snapshots = snapshots.map(s => s.id === updated.id ? updated : s);
       activeEditSnapshot = null;
@@ -809,7 +810,7 @@
                   </label>
                   {#if newSnapshotAutoRefresh}
                     <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
-                      <label class="label" style="font-size:10px; margin:0; white-space:nowrap;">Daily Time</label>
+                      <label class="label" style="font-size:10px; margin:0; white-space:nowrap;">Daily Time ({timezoneLabel()})</label>
                       <input type="time" class="input" style="padding:4px 8px; font-size:11px; width:auto;" bind:value={newSnapshotAutoRefreshTime} />
                     </div>
                     <p class="text-xs text-muted" style="margin-top:4px; font-size:10px;">
@@ -859,7 +860,7 @@
                   <div style="display:flex; justify-content:space-between; align-items:center;">
                     <p class="text-xs text-muted" style="margin:0;">{s.start_date} to {s.end_date}</p>
                     {#if s.auto_refresh_enabled}
-                      <span class="badge badge-primary" style="font-size:10px; padding:2px 6px;">⏰ Auto: {s.auto_refresh_time || '09:00'}</span>
+                      <span class="badge badge-primary" style="font-size:10px; padding:2px 6px;">⏰ Auto: {localScheduleTime(s)} {timezoneLabel()}</span>
                     {/if}
                   </div>
                 </a>
@@ -1329,7 +1330,7 @@
             </label>
             {#if editSnapshotAutoRefresh}
               <div style="margin-top:10px; display:flex; align-items:center; gap:10px;">
-                <label class="label" style="font-size:11px; margin:0; white-space:nowrap;">Daily Time (24h)</label>
+                <label class="label" style="font-size:11px; margin:0; white-space:nowrap;">Daily Time ({timezoneLabel()})</label>
                 <input type="time" class="input" style="padding:6px 10px; font-size:12px; width:auto;" bind:value={editSnapshotAutoRefreshTime} />
               </div>
               <p class="text-xs text-muted" style="margin-top:6px; font-size:11px;">

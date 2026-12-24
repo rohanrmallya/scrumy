@@ -237,6 +237,16 @@ func (db *DB) Migrate() error {
 		"last_auto_refresh_status": "ALTER TABLE jira_snapshots ADD COLUMN last_auto_refresh_status TEXT NOT NULL DEFAULT ''",
 		"last_auto_refresh_msg":    "ALTER TABLE jira_snapshots ADD COLUMN last_auto_refresh_msg TEXT NOT NULL DEFAULT ''",
 	}
+	// Rows from before schedules had a timezone hold next_run_at in server local time.
+	// Clear it so the scheduler recomputes it in UTC.
+	if !columnExists(db, "jira_snapshots", "auto_refresh_timezone") {
+		autoRefreshCols["auto_refresh_timezone"] = "ALTER TABLE jira_snapshots ADD COLUMN auto_refresh_timezone TEXT NOT NULL DEFAULT ''"
+		defer func() {
+			if columnExists(db, "jira_snapshots", "next_run_at") {
+				_, _ = db.Exec("UPDATE jira_snapshots SET next_run_at = NULL")
+			}
+		}()
+	}
 	for col, sqlStmt := range autoRefreshCols {
 		if !columnExists(db, "jira_snapshots", col) {
 			log.Printf("⚡ Migrating: adding %s to jira_snapshots table\n", col)

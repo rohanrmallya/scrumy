@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localScheduleTime, scheduleFields, timezoneLabel } from '$lib/schedule';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -193,7 +194,7 @@
 
   const snapshotActiveStatus = $derived.by(() => {
     if (!snapshot) return 'unknown';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
     if (today < snapshot.start_date) return 'upcoming';
     if (today > snapshot.end_date) return 'expired';
     return 'active';
@@ -219,7 +220,7 @@
         editSnapshotStart = s.start_date;
         editSnapshotEnd = s.end_date;
         editAutoRefreshEnabled = !!s.auto_refresh_enabled;
-        editAutoRefreshTime = s.auto_refresh_time || '09:00';
+        editAutoRefreshTime = localScheduleTime(s);
       }
     } catch (e: any) {
       error = e.message;
@@ -680,7 +681,7 @@
     editSnapshotStart = snapshot.start_date;
     editSnapshotEnd = snapshot.end_date;
     editAutoRefreshEnabled = !!snapshot.auto_refresh_enabled;
-    editAutoRefreshTime = snapshot.auto_refresh_time || '09:00';
+    editAutoRefreshTime = localScheduleTime(snapshot);
     editSnapshotError = '';
     snapshotSaved = false;
     autoRefreshNotice = '';
@@ -702,7 +703,7 @@
         start_date: editSnapshotStart,
         end_date: editSnapshotEnd,
         auto_refresh_enabled: editAutoRefreshEnabled,
-        auto_refresh_time: editAutoRefreshTime,
+        ...scheduleFields(editAutoRefreshTime, snapshot),
       });
       snapshot = updated;
       snapshotSaved = true;
@@ -722,14 +723,15 @@
       const isEn = enabledVal !== undefined ? enabledVal : editAutoRefreshEnabled;
       const res = await api.jira.updateAutoRefresh(teamID, snapshot.id, {
         auto_refresh_enabled: isEn,
-        auto_refresh_time: editAutoRefreshTime || '09:00',
+        ...scheduleFields(editAutoRefreshTime, snapshot),
       });
       snapshot.auto_refresh_enabled = res.auto_refresh_enabled;
       snapshot.auto_refresh_time = res.auto_refresh_time;
+      snapshot.auto_refresh_timezone = res.auto_refresh_timezone;
       snapshot.next_run_at = res.next_run_at;
       editAutoRefreshEnabled = !!res.auto_refresh_enabled;
-      editAutoRefreshTime = res.auto_refresh_time || '09:00';
-      autoRefreshNotice = isEn ? `✓ Auto-refresh scheduled for ${res.auto_refresh_time || '09:00'} daily` : '✓ Auto-refresh disabled';
+      editAutoRefreshTime = localScheduleTime(res);
+      autoRefreshNotice = isEn ? `✓ Auto-refresh scheduled for ${localScheduleTime(res)} ${timezoneLabel()} daily` : '✓ Auto-refresh disabled';
       setTimeout(() => { autoRefreshNotice = ''; }, 4000);
     } catch (e: any) {
       autoRefreshError = e.message;
@@ -993,7 +995,7 @@
           >
             {#if snapshot.auto_refresh_enabled}
               <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-success);"></span>
-              <span>⏰ Auto-Refresh: {snapshot.auto_refresh_time}</span>
+              <span>⏰ Auto-Refresh: {localScheduleTime(snapshot)} {timezoneLabel()}</span>
               {#if snapshotActiveStatus === 'active'}
                 <span class="badge badge-success" style="font-size:10px; padding:1px 6px;">Active</span>
               {:else if snapshotActiveStatus === 'upcoming'}
@@ -2066,7 +2068,7 @@
                 <span class="text-xs font-semibold" style="display:flex; align-items:center; gap:6px;">
                   {#if snapshot.auto_refresh_enabled}
                     <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-success);"></span>
-                    Enabled daily at {snapshot.auto_refresh_time}
+                    Enabled daily at {localScheduleTime(snapshot)} {timezoneLabel()}
                   {:else}
                     <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-text-3);"></span>
                     Disabled
@@ -2103,7 +2105,7 @@
 
                 {#if editAutoRefreshEnabled}
                   <div class="form-group" style="max-width:200px;">
-                    <label class="label" style="font-size:11px;" for="setting-auto-refresh-time">Daily refresh time</label>
+                    <label class="label" style="font-size:11px;" for="setting-auto-refresh-time">Daily refresh time ({timezoneLabel()})</label>
                     <input
                       id="setting-auto-refresh-time"
                       type="time"
@@ -2361,7 +2363,7 @@
 
           {#if editAutoRefreshEnabled}
             <div class="form-group" style="margin:0;">
-              <label class="label" style="font-size:12px;" for="modal-auto-time">Daily refresh time</label>
+              <label class="label" style="font-size:12px;" for="modal-auto-time">Daily refresh time ({timezoneLabel()})</label>
               <input
                 id="modal-auto-time"
                 type="time"
@@ -2369,7 +2371,7 @@
                 bind:value={editAutoRefreshTime}
               />
               <p class="text-xs text-muted" style="margin-top:4px; margin-bottom:0;">
-                Time of day (server local time) when Scrumy will fetch new logs and metrics from Jira.
+                Time of day (your local time) when Scrumy will fetch new logs and metrics from Jira.
               </p>
             </div>
           {/if}

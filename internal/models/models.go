@@ -8,10 +8,10 @@ type Team struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// Aggregated counts for UI
-	CapacityPlanCount   int `json:"capacity_plan_count,omitempty"`
-	PresentationCount   int `json:"presentation_count,omitempty"`
-	Admins              []string `json:"admins,omitempty"` // List of user IDs who are admins
-	IsAdmin             bool     `json:"is_admin,omitempty"` // Whether the current requester is an admin
+	CapacityPlanCount int      `json:"capacity_plan_count,omitempty"`
+	PresentationCount int      `json:"presentation_count,omitempty"`
+	Admins            []string `json:"admins,omitempty"`   // List of user IDs who are admins
+	IsAdmin           bool     `json:"is_admin,omitempty"` // Whether the current requester is an admin
 
 	// Jira integration settings
 	JiraURL      string `json:"jira_url"`
@@ -33,9 +33,10 @@ type JiraSnapshot struct {
 	StartDate             string                `json:"start_date"` // YYYY-MM-DD
 	EndDate               string                `json:"end_date"`   // YYYY-MM-DD
 	AllWorklogs           bool                  `json:"all_worklogs"`
-	Data                  any                   `json:"data"`       // parsed JiraSnapshotData (or raw JSON bytes)
+	Data                  any                   `json:"data"` // parsed JiraSnapshotData (or raw JSON bytes)
 	AutoRefreshEnabled    bool                  `json:"auto_refresh_enabled"`
-	AutoRefreshTime       string                `json:"auto_refresh_time"` // HH:MM (24-hour)
+	AutoRefreshTime       string                `json:"auto_refresh_time"`     // HH:MM (24-hour)
+	AutoRefreshTimezone   string                `json:"auto_refresh_timezone"` // IANA name
 	NextRunAt             *time.Time            `json:"next_run_at,omitempty"`
 	LastAutoRefreshedAt   *time.Time            `json:"last_auto_refreshed_at,omitempty"`
 	LastAutoRefreshStatus string                `json:"last_auto_refresh_status,omitempty"` // 'success' | 'failed' | 'skipped'
@@ -75,6 +76,7 @@ type AutoRefreshJobInfo struct {
 	DateStatus            string     `json:"date_status"` // "active" | "upcoming" | "expired"
 	AutoRefreshEnabled    bool       `json:"auto_refresh_enabled"`
 	AutoRefreshTime       string     `json:"auto_refresh_time"`
+	AutoRefreshTimezone   string     `json:"auto_refresh_timezone"` // IANA name
 	NextRunAt             *time.Time `json:"next_run_at,omitempty"`
 	LastAutoRefreshedAt   *time.Time `json:"last_auto_refreshed_at,omitempty"`
 	LastAutoRefreshStatus string     `json:"last_auto_refresh_status,omitempty"`
@@ -189,36 +191,36 @@ type Session struct {
 }
 
 type CapacityPlan struct {
-	ID               string       `json:"id"`
-	TeamID           string       `json:"team_id"`
-	Name             string       `json:"name"`
-	Status           string       `json:"status"` // draft | active | archived
-	HoursPerSP       float64      `json:"hours_per_sp"`
-	ProductiveHours  float64      `json:"productive_hours"`
-	LoadingFactor    float64      `json:"loading_factor"`
-	CreatedAt        time.Time    `json:"created_at"`
-	UpdatedAt        time.Time    `json:"updated_at"`
-	Members          []TeamMember `json:"members,omitempty"`
-	Sprints          []Sprint     `json:"sprints,omitempty"`
+	ID              string       `json:"id"`
+	TeamID          string       `json:"team_id"`
+	Name            string       `json:"name"`
+	Status          string       `json:"status"` // draft | active | archived
+	HoursPerSP      float64      `json:"hours_per_sp"`
+	ProductiveHours float64      `json:"productive_hours"`
+	LoadingFactor   float64      `json:"loading_factor"`
+	CreatedAt       time.Time    `json:"created_at"`
+	UpdatedAt       time.Time    `json:"updated_at"`
+	Members         []TeamMember `json:"members,omitempty"`
+	Sprints         []Sprint     `json:"sprints,omitempty"`
 }
 
 type TeamMember struct {
-	ID              string  `json:"id"`
-	CapacityPlanID  string  `json:"capacity_plan_id"`
-	Name            string  `json:"name"`
-	Role            string  `json:"role"`
-	UtilizationPct  float64 `json:"utilization_pct"`
-	SortOrder       int     `json:"sort_order"`
+	ID             string  `json:"id"`
+	CapacityPlanID string  `json:"capacity_plan_id"`
+	Name           string  `json:"name"`
+	Role           string  `json:"role"`
+	UtilizationPct float64 `json:"utilization_pct"`
+	SortOrder      int     `json:"sort_order"`
 }
 
 type Sprint struct {
-	ID              string        `json:"id"`
-	CapacityPlanID  string        `json:"capacity_plan_id"`
-	Name            string        `json:"name"`
-	StartDate       string        `json:"start_date"` // YYYY-MM-DD
-	EndDate         string        `json:"end_date"`   // YYYY-MM-DD
-	SortOrder       int           `json:"sort_order"`
-	Leaves          []SprintLeave `json:"leaves,omitempty"`
+	ID             string        `json:"id"`
+	CapacityPlanID string        `json:"capacity_plan_id"`
+	Name           string        `json:"name"`
+	StartDate      string        `json:"start_date"` // YYYY-MM-DD
+	EndDate        string        `json:"end_date"`   // YYYY-MM-DD
+	SortOrder      int           `json:"sort_order"`
+	Leaves         []SprintLeave `json:"leaves,omitempty"`
 }
 
 type SprintLeave struct {
@@ -249,7 +251,7 @@ type CapacitySummary struct {
 type Presentation struct {
 	ID         string    `json:"id"`
 	TeamID     string    `json:"team_id"`
-	Type       string    `json:"type"` // intro | retro
+	Type       string    `json:"type"`        // intro | retro
 	TemplateID string    `json:"template_id"` // default | minimalist
 	Title      string    `json:"title"`
 	Status     string    `json:"status"` // draft | published
@@ -304,13 +306,13 @@ type PreviousData struct {
 }
 
 type Epic struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	Summary     string  `json:"summary"`
-	WhyNeeded   string  `json:"why_needed"`
-	WhenDoing   string  `json:"when_doing"`
-	Audience    string  `json:"audience"`
-	TotalSP     float64 `json:"total_sp"`
+	ID        string  `json:"id"`
+	Title     string  `json:"title"`
+	Summary   string  `json:"summary"`
+	WhyNeeded string  `json:"why_needed"`
+	WhenDoing string  `json:"when_doing"`
+	Audience  string  `json:"audience"`
+	TotalSP   float64 `json:"total_sp"`
 }
 
 // SnapshotDemo is a snapshot issue that has been marked for a demo.
