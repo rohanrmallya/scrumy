@@ -162,7 +162,6 @@ export interface Presentation {
 export interface PreviousData {
 	total_sp_delivered: number;
 	total_hours_logged: number;
-	total_work_logs: number;
 	avg_hours_per_sp: number;
 	planned_sp: number;
 	executed_sp: number;

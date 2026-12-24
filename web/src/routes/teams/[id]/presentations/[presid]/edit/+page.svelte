@@ -2,8 +2,9 @@
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type Presentation, type IntroContent, type RetroContent, type PreviousData, type Epic, type Learning, type Change, type Contributor, type JiraSnapshot } from '$lib/api';
+  import { api, type Presentation, type IntroContent, type RetroContent, type PreviousData, type Epic, type Learning, type Change, type Contributor } from '$lib/api';
   import SnapshotContributors from '$lib/components/SnapshotContributors.svelte';
+  import SnapshotData from '$lib/components/SnapshotData.svelte';
 
   const teamID = $derived($page.params.id);
   const presID = $derived($page.params.presid);
@@ -17,7 +18,7 @@
   // Intro state
   let learnings = $state<Learning[]>([{ title: '', content: '', tags: [] }]);
   let changes = $state<Change[]>([{ title: '', content: '', tags: [] }]);
-  let prevData = $state<PreviousData>({ total_sp_delivered:0, total_hours_logged:0, total_work_logs:0, avg_hours_per_sp:0, planned_sp:0, executed_sp:0, spillovers:0, total_epics_delivered:0 });
+  let prevData = $state<PreviousData>({ total_sp_delivered:0, total_hours_logged:0, avg_hours_per_sp:0, planned_sp:0, executed_sp:0, spillovers:0, total_epics_delivered:0 });
   let epics = $state<Epic[]>([{ id:'', title:'', summary:'', why_needed:'', when_doing:'', audience:'', total_sp:0 }]);
 
   // Shared state
@@ -31,20 +32,9 @@
   let templateID = $state('default');
   let sprintName = $state('');
 
-  // Jira Snapshot import state
-  let snapshots = $state<JiraSnapshot[]>([]);
-  let selectedSnapshotID = $state('');
-
   onMount(async () => {
     try {
-      // Load both presentation details and team snapshots
-      const [pRes, sRes] = await Promise.all([
-        api.presentations.get(teamID, presID),
-        api.jira.listSnapshots(teamID)
-      ]);
-      
-      pres = pRes;
-      snapshots = sRes;
+      pres = await api.presentations.get(teamID, presID);
 
       title = pres.title;
       templateID = pres.template_id || 'default';
@@ -76,36 +66,6 @@
     } catch (e: any) { error = e.message; }
     finally { loading = false; }
   });
-
-  async function importSnapshot() {
-    if (!selectedSnapshotID) return;
-    try {
-      const snap = await api.jira.getSnapshot(teamID, selectedSnapshotID);
-      prevData = {
-        total_sp_delivered: snap.data.totals.total_story_points,
-        total_hours_logged: snap.data.totals.total_hours_logged,
-        total_work_logs: snap.data.totals.total_work_logs,
-        avg_hours_per_sp: snap.data.totals.avg_hours_per_sp,
-        planned_sp: prevData.planned_sp,
-        executed_sp: snap.data.totals.total_story_points,
-        spillovers: prevData.spillovers,
-        total_epics_delivered: prevData.total_epics_delivered,
-      };
-
-      if (snap.data.leaderboard && snap.data.leaderboard.length > 0) {
-        if (confirm("Would you like to import authors from the Jira leaderboard as contributors?")) {
-          contributors = snap.data.leaderboard.map(entry => ({
-            name: entry.author_name,
-            contribution: `Logged ${entry.hours_logged.toFixed(1)} hrs`
-          }));
-        }
-      }
-
-      alert('Jira snapshot data imported successfully!');
-    } catch (e: any) {
-      alert(`Import failed: ${e.message}`);
-    }
-  }
 
   async function save() {
     saving = true;
@@ -205,9 +165,7 @@
     <div class="card-header">
       <div class="flex items-center gap-2"><span style="font-size:18px;">👥</span><h2 class="font-semibold">Folks that contributed</h2></div>
       <div class="flex gap-2">
-        {#if pres.type === 'intro'}
-          <SnapshotContributors teamID={teamID!} bind:contributors />
-        {/if}
+        <SnapshotContributors teamID={teamID!} bind:contributors />
         <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
       </div>
     </div>
@@ -233,19 +191,7 @@
   <div class="card">
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
       <div class="flex items-center gap-2"><span style="font-size:18px;">📊</span><h2 class="font-semibold">Data from previous sprint</h2></div>
-      
-      {#if snapshots.length > 0}
-        <div class="flex items-center gap-2" style="font-size:13px; font-weight:normal; text-transform:none; letter-spacing:0;">
-          <span style="color:var(--c-text-3);">Import:</span>
-          <select class="input" style="padding:4px 8px; font-size:12px; width:180px; height:auto;" bind:value={selectedSnapshotID}>
-            <option value="">-- Select Jira Snapshot --</option>
-            {#each snapshots as s}
-              <option value={s.id}>{s.name}</option>
-            {/each}
-          </select>
-          <button class="btn btn-secondary btn-sm" onclick={importSnapshot} disabled={!selectedSnapshotID} style="padding:4px 10px;">Import</button>
-        </div>
-      {/if}
+      <SnapshotData teamID={teamID!} bind:data={prevData} />
     </div>
     <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
       <div class="grid-3">
@@ -264,7 +210,7 @@
           <input type="number" class="input" bind:value={prevData.total_hours_logged} min="0" />
         </div>
       </div>
-      <div class="grid-3">
+      <div class="grid-2">
         <div class="form-group">
           <label class="label">Hours per Story Point</label>
           <input type="number" class="input" bind:value={prevData.avg_hours_per_sp} min="0" step="0.1" />
@@ -272,10 +218,6 @@
         <div class="form-group">
           <label class="label">Spillovers</label>
           <input type="number" class="input" bind:value={prevData.spillovers} min="0" />
-        </div>
-        <div class="form-group">
-          <label class="label">Total Work Logs</label>
-          <input type="number" class="input" bind:value={prevData.total_work_logs} min="0" />
         </div>
       </div>
       <div class="grid-2">

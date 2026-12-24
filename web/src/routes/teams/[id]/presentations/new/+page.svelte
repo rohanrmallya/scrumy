@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { api, type IntroContent, type RetroContent, type PreviousData, type Epic, type Contributor } from '$lib/api';
   import SnapshotContributors from '$lib/components/SnapshotContributors.svelte';
+  import SnapshotData from '$lib/components/SnapshotData.svelte';
 
   const teamID = $derived($page.params.id);
   const type = $derived(($page.url.searchParams.get('type') ?? 'intro') as 'intro' | 'retro');
@@ -19,7 +20,7 @@
   let learnings = $state<Learning[]>([{ title: '', content: '', tags: [] }, { title: '', content: '', tags: [] }]);
   let changes = $state<Change[]>([{ title: '', content: '', tags: [] }]);
   let prevData = $state<PreviousData>({
-    total_sp_delivered: 0, total_hours_logged: 0, total_work_logs: 0,
+    total_sp_delivered: 0, total_hours_logged: 0,
     avg_hours_per_sp: 0, planned_sp: 0, executed_sp: 0, spillovers: 0, total_epics_delivered: 0
   });
   let epics = $state<Epic[]>([{
@@ -142,9 +143,7 @@
     <div class="card-header">
       <div class="flex items-center gap-2"><span style="font-size:18px;">👥</span><h2 class="font-semibold">Folks that contributed</h2></div>
       <div class="flex gap-2">
-        {#if type === 'intro'}
-          <SnapshotContributors teamID={teamID!} bind:contributors />
-        {/if}
+        <SnapshotContributors teamID={teamID!} bind:contributors />
         <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
       </div>
     </div>
@@ -173,6 +172,7 @@
         <span style="font-size:18px;">📊</span>
         <h2 class="font-semibold">Data from previous sprint</h2>
       </div>
+      <SnapshotData teamID={teamID!} bind:data={prevData} />
     </div>
     <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
       <div class="grid-3">
@@ -191,7 +191,7 @@
           <input type="number" class="input" bind:value={prevData.total_hours_logged} min="0" />
         </div>
       </div>
-      <div class="grid-3">
+      <div class="grid-2">
         <div class="form-group">
           <label class="label">Hours per Story Point</label>
           <input type="number" class="input" bind:value={prevData.avg_hours_per_sp} min="0" step="0.1" />
@@ -199,10 +199,6 @@
         <div class="form-group">
           <label class="label">Spillovers (if any)</label>
           <input type="number" class="input" bind:value={prevData.spillovers} min="0" />
-        </div>
-        <div class="form-group">
-          <label class="label">Total Work Logs</label>
-          <input type="number" class="input" bind:value={prevData.total_work_logs} min="0" />
         </div>
       </div>
       <div class="grid-2">

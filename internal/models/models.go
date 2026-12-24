@@ -296,7 +296,6 @@ type RetroContent struct {
 type PreviousData struct {
 	TotalSPDelivered    float64 `json:"total_sp_delivered"`
 	TotalHoursLogged    float64 `json:"total_hours_logged"`
-	TotalWorkLogs       int     `json:"total_work_logs"`
 	AvgHoursPerSP       float64 `json:"avg_hours_per_sp"`
 	PlannedSP           float64 `json:"planned_sp"`
 	ExecutedSP          float64 `json:"executed_sp"`
