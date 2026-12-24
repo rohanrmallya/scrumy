@@ -7,7 +7,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- Stage 2: Build Backend ---
-FROM golang:1.26-alpine AS backend-builder
+FROM golang:1.27-alpine3.25 AS backend-builder
 WORKDIR /app
 # Install gcc and musl-dev for CGO (required for SQLite)
 RUN apk add --no-cache gcc musl-dev
@@ -22,7 +22,7 @@ COPY --from=frontend-builder /app/web/dist ./web/dist
 RUN CGO_ENABLED=1 GOOS=linux go build -o scrumy ./cmd/server/main.go
 
 # --- Stage 3: Final Image ---
-FROM alpine:latest
+FROM alpine:3.25
 
 LABEL maintainer="Scrumy Team"
 LABEL description="Scrumy Sprint Portal"
