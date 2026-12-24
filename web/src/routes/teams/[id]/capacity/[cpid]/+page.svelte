@@ -2,7 +2,7 @@
   import { page } from '$app/stores';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type CapacityPlan, type TeamMember, type Sprint, type CapacitySummary } from '$lib/api';
+  import { api, type CapacityPlan, type TeamMate, type TeamMember, type Sprint, type CapacitySummary } from '$lib/api';
 
   const teamID = $derived($page.params.id);
   const cpID = $derived($page.params.cpid);
@@ -32,6 +32,15 @@
   let showAddSprint = $state(false);
   let showAddMember = $state(false);
 
+  // Team mates not yet in this plan. Plan members only store a name, so match on that.
+  let teamMates = $state<TeamMate[]>([]);
+  let addingMates = $state(false);
+  const nameKey = (name: string) => name.trim().toLowerCase();
+  let missingMates = $derived.by(() => {
+    const taken = new Set((cp.members || []).map(m => nameKey(m.name)));
+    return teamMates.filter(m => !taken.has(nameKey(m.name)));
+  });
+
   // Percentage display helper for loading factor (stored internally as decimal e.g. 0.75)
   let loadingFactorPct = $derived(Math.round((cp.loading_factor || 0.75) * 100));
 
@@ -59,8 +68,11 @@
     loading = true;
     error = '';
     summary = null;
+    teamMates = [];
     try {
       cp = await api.capacity.get(team, id);
+      // The plan is still usable if the team mate list can't be loaded
+      teamMates = await api.teams.mates.list(team).catch(() => []);
       // Expand first sprint by default
       if (cp.sprints?.length) expandedSprints = new Set([cp.sprints[0].id]);
       await refreshSummary();
@@ -122,6 +134,25 @@
     newMemberName = ''; newMemberRole = ''; newMemberUtil = 100;
     showAddMember = false;
     await refreshSummary();
+  }
+
+  async function addAllTeamMates() {
+    if (!cp.id) return;
+    addingMates = true;
+    error = '';
+    try {
+      // One at a time so members keep the team mate list's order
+      for (const m of missingMates) {
+        cp = await api.capacity.addMember(teamID!, cp.id, {
+          name: m.name.trim(), role: m.role || '', utilization_pct: 100
+        });
+      }
+    } catch (e: any) {
+      error = e.message;
+    } finally {
+      addingMates = false;
+      await refreshSummary();
+    }
   }
 
   async function updateMemberUtil(m: TeamMember, val: number) {
@@ -316,7 +347,14 @@
         <div class="card">
           <div class="card-header">
             <h2 class="font-semibold">People</h2>
-            <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddMember = !showAddMember}>+ Add Person</button>
+            <div class="flex gap-2">
+              {#if missingMates.length > 0}
+                <button type="button" class="btn btn-ghost btn-sm" onclick={addAllTeamMates} disabled={addingMates}>
+                  {addingMates ? 'Adding…' : `+ Add All Team Mates (${missingMates.length})`}
+                </button>
+              {/if}
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddMember = !showAddMember}>+ Add Person</button>
+            </div>
           </div>
           {#if showAddMember}
             <div style="padding:12px 20px;background:var(--c-bg);border-bottom:1px solid var(--c-border);display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
