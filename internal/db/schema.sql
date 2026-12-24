@@ -179,3 +179,12 @@ CREATE INDEX IF NOT EXISTS idx_jira_auto_refresh_audits_snapshot_id ON jira_auto
 CREATE INDEX IF NOT EXISTS idx_jira_auto_refresh_audits_team_id ON jira_auto_refresh_audits(team_id);
 CREATE INDEX IF NOT EXISTS idx_jira_auto_refresh_audits_triggered_at ON jira_auto_refresh_audits(triggered_at);
 
+
+-- Issues picked for a demo. Kept apart from jira_snapshots.data so a refresh never touches them.
+CREATE TABLE IF NOT EXISTS snapshot_demos (
+    snapshot_id  TEXT NOT NULL REFERENCES jira_snapshots(id) ON DELETE CASCADE,
+    issue_key    TEXT NOT NULL,
+    summary      TEXT NOT NULL DEFAULT '', -- shown if the issue later drops out of the snapshot
+    scheduled_at TEXT NOT NULL DEFAULT '', -- YYYY-MM-DDTHH:MM wall-clock time, '' = unscheduled
+    PRIMARY KEY (snapshot_id, issue_key)
+);

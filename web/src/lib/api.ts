@@ -246,6 +246,12 @@ export interface JiraLeaderboardEntry {
 	worklogs?: JiraWorklogItem[];
 }
 
+export interface SnapshotDemo {
+	issue_key: string;
+	summary: string;
+	scheduled_at: string; // YYYY-MM-DDTHH:MM, empty if unscheduled
+}
+
 export interface JiraSnapshotData {
 	issues: JiraIssue[];
 	totals: JiraTotals;
@@ -440,6 +446,12 @@ export const api = {
 		deleteSnapshot: (teamID: string, id: string) => del<{ deleted: boolean }>(`/teams/${teamID}/jira/snapshots/${id}`),
 		toggleIssuePlanned: (teamID: string, snapshotID: string, issueKey: string, is_unplanned?: boolean) =>
 			post<JiraSnapshot>(`/teams/${teamID}/jira/snapshots/${snapshotID}/issues/${issueKey}/toggle-planned`, { is_unplanned }),
+		listDemos: (teamID: string, snapshotID: string) =>
+			get<SnapshotDemo[]>(`/teams/${teamID}/jira/snapshots/${snapshotID}/demos`),
+		saveDemo: (teamID: string, snapshotID: string, issueKey: string, scheduled_at?: string) =>
+			put<SnapshotDemo[]>(`/teams/${teamID}/jira/snapshots/${snapshotID}/demos/${issueKey}`, { scheduled_at }),
+		deleteDemo: (teamID: string, snapshotID: string, issueKey: string) =>
+			del<SnapshotDemo[]>(`/teams/${teamID}/jira/snapshots/${snapshotID}/demos/${issueKey}`),
 		getAutoRefreshJobs: (teamID: string) => get<AutoRefreshJobInfo[]>(`/teams/${teamID}/jira/auto-refresh/jobs`),
 		getAutoRefreshAudits: (teamID: string, snapshotID?: string) =>
 			get<JiraAutoRefreshAudit[]>(`/teams/${teamID}/jira/auto-refresh/audits${snapshotID ? `?snapshot_id=${encodeURIComponent(snapshotID)}` : ''}`),

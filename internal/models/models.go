@@ -312,3 +312,10 @@ type Epic struct {
 	Audience    string  `json:"audience"`
 	TotalSP     float64 `json:"total_sp"`
 }
+
+// SnapshotDemo is a snapshot issue that has been marked for a demo.
+type SnapshotDemo struct {
+	IssueKey    string `json:"issue_key"`
+	Summary     string `json:"summary"`
+	ScheduledAt string `json:"scheduled_at"` // YYYY-MM-DDTHH:MM, empty if unscheduled
+}

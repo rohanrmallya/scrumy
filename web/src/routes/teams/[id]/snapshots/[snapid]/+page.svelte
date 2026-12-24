@@ -2,7 +2,8 @@
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type JiraSnapshot, type Team, type TeamMate, type JiraUserRefreshDelta, type JiraLeaderboardEntry } from '$lib/api';
+  import { api, type JiraSnapshot, type Team, type TeamMate, type JiraUserRefreshDelta, type JiraLeaderboardEntry, type SnapshotDemo } from '$lib/api';
+  import SnapshotDemos from '$lib/components/SnapshotDemos.svelte';
   import { user } from '$lib/auth';
 
   const teamID = $derived($page.params.id as string);
@@ -11,6 +12,9 @@
   let team = $state<Team | null>(null);
   let snapshot = $state<JiraSnapshot | null>(null);
   let teamMates = $state<TeamMate[]>([]);
+  let demos = $state<SnapshotDemo[]>([]);
+  let togglingDemoKey = $state('');
+  const demoKeys = $derived(new Set(demos.map((d) => d.issue_key)));
   let loading = $state(true);
   let error = $state('');
 
@@ -199,11 +203,13 @@
     loading = true;
     error = '';
     try {
-      const [p, s, tm] = await Promise.all([
+      const [p, s, tm, dm] = await Promise.all([
         api.teams.get(teamID),
         api.jira.getSnapshot(teamID, snapshotID),
-        api.teams.mates.list(teamID).catch(() => [])
+        api.teams.mates.list(teamID).catch(() => []),
+        api.jira.listDemos(teamID, snapshotID)
       ]);
+      demos = dm;
       team = p;
       snapshot = s;
       teamMates = tm || [];
@@ -245,7 +251,7 @@
   let activityFilter = $state<'all' | 'planned' | 'unplanned'>('all');
   let togglingIssueKey = $state<string>('');
 
-  let activeTab = $state<'overview' | 'issues' | 'history' | 'settings'>('overview');
+  let activeTab = $state<'overview' | 'issues' | 'demos' | 'history' | 'settings'>('overview');
   let issueSearchQuery = $state('');
   let issueClassificationFilter = $state<'all' | 'planned' | 'unplanned'>('all');
 
@@ -358,6 +364,22 @@
       }
     } finally {
       togglingIssueKey = '';
+    }
+  }
+
+  async function toggleDemo(issueKey: string) {
+    const marked = demoKeys.has(issueKey);
+    const scheduled = demos.find((d) => d.issue_key === issueKey)?.scheduled_at;
+    if (scheduled && !confirm(`Remove ${issueKey} from demos? Its scheduled time will be lost.`)) return;
+    togglingDemoKey = issueKey;
+    try {
+      demos = marked
+        ? await api.jira.deleteDemo(teamID, snapshotID, issueKey)
+        : await api.jira.saveDemo(teamID, snapshotID, issueKey);
+    } catch (e: any) {
+      alert(`Failed to update demo: ${e.message}`);
+    } finally {
+      togglingDemoKey = '';
     }
   }
 
@@ -1023,6 +1045,12 @@
         <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">📋</span> Issues ({snapshot.data.issues?.length || 0})</span>
       </button>
       <button
+        class="tab-btn {activeTab === 'demos' ? 'active' : ''}"
+        onclick={() => activeTab = 'demos'}
+      >
+        <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">🎬</span> Demos ({demos.length})</span>
+      </button>
+      <button
         class="tab-btn {activeTab === 'history' ? 'active' : ''}"
         onclick={() => { activeTab = 'history'; if (!selectedHistoryId && snapshot?.refresh_history?.[0]) selectedHistoryId = snapshot.refresh_history[0].id; }}
       >
@@ -1549,6 +1577,7 @@
                     <th style="padding:12px 16px; font-weight:600;">Status</th>
                     <th style="padding:12px 16px; font-weight:600; text-align:right;">Story Points</th>
                     <th style="padding:12px 16px; font-weight:600; text-align:right;">Logged Hours</th>
+                    <th style="padding:12px 16px; font-weight:600;">Demo</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1596,6 +1625,21 @@
                       <td style="padding:12px 16px; text-align:right; font-weight:500; color:{issue.is_unplanned ? '#f59f00' : 'var(--c-primary)'};">
                         {(showAllWorklogs && issue.time_spent_hours_all !== undefined ? issue.time_spent_hours_all : issue.time_spent_hours).toFixed(1)} hrs
                       </td>
+                      <td style="padding:12px 16px; white-space:nowrap;">
+                        {#if team?.is_admin}
+                          <button
+                            type="button"
+                            class="btn btn-sm {demoKeys.has(issue.key) ? 'btn-primary' : 'btn-secondary'}"
+                            aria-pressed={demoKeys.has(issue.key)}
+                            onclick={() => toggleDemo(issue.key)}
+                            disabled={togglingDemoKey === issue.key}
+                          >
+                            {demoKeys.has(issue.key) ? '✓ Demo' : '+ Demo'}
+                          </button>
+                        {:else if demoKeys.has(issue.key)}
+                          <span class="badge badge-primary">🎬 Demo</span>
+                        {/if}
+                      </td>
                     </tr>
                   {/each}
                 </tbody>
@@ -1604,6 +1648,16 @@
           {/if}
         </div>
       </div>
+      {:else if activeTab === 'demos'}
+        <SnapshotDemos
+          {teamID}
+          {snapshotID}
+          bind:demos
+          issues={issueMap}
+          jiraURL={team?.jira_url}
+          isAdmin={!!team?.is_admin}
+          onremove={toggleDemo}
+        />
       {:else if activeTab === 'history'}
         {@const latestH = historyDesc[0] ?? null}
         {@const latestSpDiff = latestH ? (latestH.new_story_points - latestH.prev_story_points) : 0}

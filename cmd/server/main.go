@@ -92,6 +92,9 @@ func main() {
 		r.Post(prefix+"/{teamID}/jira/snapshots/{snapshotID}/refresh", jiraH.RefreshSnapshot)
 		r.Delete(prefix+"/{teamID}/jira/snapshots/{snapshotID}", jiraH.DeleteSnapshot)
 		r.Post(prefix+"/{teamID}/jira/snapshots/{snapshotID}/issues/{issueKey}/toggle-planned", jiraH.ToggleIssuePlanned)
+		r.Get(prefix+"/{teamID}/jira/snapshots/{snapshotID}/demos", jiraH.ListDemos)
+		r.Put(prefix+"/{teamID}/jira/snapshots/{snapshotID}/demos/{issueKey}", jiraH.SaveDemo)
+		r.Delete(prefix+"/{teamID}/jira/snapshots/{snapshotID}/demos/{issueKey}", jiraH.DeleteDemo)
 
 		// Jira Auto-Refresh Jobs & Audits
 		r.Get(prefix+"/{teamID}/jira/auto-refresh/jobs", jiraH.GetTeamAutoRefreshJobs)
