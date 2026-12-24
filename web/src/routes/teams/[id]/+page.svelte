@@ -5,6 +5,7 @@
   import { goto } from '$app/navigation';
   import { api, type Team, type TeamMate, type CapacityPlan, type Presentation, type JiraSnapshot, type JiraSettings, type Sprint } from '$lib/api';
   import { user } from '$lib/auth';
+  import UserJourney from '$lib/components/UserJourney.svelte';
 
   const teamID = $derived($page.params.id);
 
@@ -879,6 +880,12 @@
         </div>
 
       </div>
+
+      {#if $user}
+        {#key teamID}
+          <UserJourney teamID={teamID!} jiraURL={team?.jira_url} isAdmin={team?.is_admin} {mates} />
+        {/key}
+      {/if}
     {:else if activeTab === 'mates'}
       <div style="display:flex; flex-direction:column; gap:20px;">
         <!-- Header banner / actions -->

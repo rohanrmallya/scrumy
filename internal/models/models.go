@@ -331,3 +331,49 @@ type SnapshotDemo struct {
 	Summary     string `json:"summary"`
 	ScheduledAt string `json:"scheduled_at"` // YYYY-MM-DDTHH:MM, empty if unscheduled
 }
+
+// UserJourney is one person's work between two dates. It is computed on request and never stored.
+type UserJourney struct {
+	StartDate string            `json:"start_date"` // YYYY-MM-DD
+	EndDate   string            `json:"end_date"`   // YYYY-MM-DD
+	Items     []UserJourneyItem `json:"items"`
+	Totals    UserJourneyTotals `json:"totals"`
+}
+
+type UserJourneyItem struct {
+	Key               string  `json:"key"`
+	Summary           string  `json:"summary"`
+	IssueType         string  `json:"issue_type"`
+	Status            string  `json:"status"`
+	StatusCategoryKey string  `json:"status_category_key"`
+	AssigneeName      string  `json:"assignee_name"`
+	AssignedToMe      bool    `json:"assigned_to_me"`
+	StoryPoints       float64 `json:"story_points"`
+	HoursLogged       float64 `json:"hours_logged"`     // by this person, within the range
+	LastLoggedDate    string  `json:"last_logged_date"` // empty if they logged nothing
+	CompletedByMe     bool    `json:"completed_by_me"`  // assigned to them and moved to Done within the range
+	CompletedDate     string  `json:"completed_date"`
+	ActivityDate      string  `json:"activity_date"` // latest of the two dates above
+}
+
+type UserJourneyTotals struct {
+	LoggedCount          int     `json:"logged_count"`
+	CompletedCount       int     `json:"completed_count"`
+	HoursLogged          float64 `json:"hours_logged"`
+	CompletedStoryPoints float64 `json:"completed_story_points"`
+}
+
+// SavedJourney is a stored UserJourney. It is visible to its subject and to team admins.
+type SavedJourney struct {
+	ID            string       `json:"id"`
+	TeamID        string       `json:"team_id"`
+	Name          string       `json:"name"`
+	SubjectName   string       `json:"subject_name"`
+	StartDate     string       `json:"start_date"`
+	EndDate       string       `json:"end_date"`
+	CreatedByName string       `json:"created_by_name"`
+	CreatedAt     *time.Time   `json:"created_at"`
+	RefreshedAt   *time.Time   `json:"refreshed_at"`
+	CanDelete     bool         `json:"can_delete"`
+	Data          *UserJourney `json:"data,omitempty"` // left out of lists
+}

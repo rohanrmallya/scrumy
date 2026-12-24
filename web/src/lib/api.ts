@@ -387,6 +387,54 @@ export interface BulkAddAdminResponse {
 	message?: string;
 }
 
+export interface UserJourneyItem {
+	key: string;
+	summary: string;
+	issue_type: string;
+	status: string;
+	status_category_key: string;
+	assignee_name: string;
+	assigned_to_me: boolean;
+	story_points: number;
+	hours_logged: number;
+	last_logged_date: string;
+	completed_by_me: boolean;
+	completed_date: string;
+	activity_date: string;
+}
+
+export interface UserJourney {
+	start_date: string;
+	end_date: string;
+	items: UserJourneyItem[];
+	totals: {
+		logged_count: number;
+		completed_count: number;
+		hours_logged: number;
+		completed_story_points: number;
+	};
+}
+
+export interface SavedJourney {
+	id: string;
+	team_id: string;
+	name: string;
+	subject_name: string;
+	start_date: string;
+	end_date: string;
+	created_by_name: string;
+	created_at: string;
+	refreshed_at: string;
+	can_delete: boolean;
+	data?: UserJourney; // left out of lists
+}
+
+export interface JourneyRequest {
+	mate_id?: string; // empty means yourself
+	start_date: string;
+	end_date: string;
+}
+
 // ─── API calls ────────────────────────────────────────────────────────────────
 export const api = {
 	teams: {
@@ -447,6 +495,14 @@ export const api = {
 		addFeedback: (teamID: string, presID: string, item: string) => post<Presentation>(`/teams/${teamID}/presentations/${presID}/feedback`, { item }),
 	},
 	jira: {
+		userJourney: (teamID: string, body: JourneyRequest) =>
+			post<UserJourney>(`/teams/${teamID}/user-journey`, body),
+		listJourneys: (teamID: string) => get<SavedJourney[]>(`/teams/${teamID}/user-journeys`),
+		saveJourney: (teamID: string, body: JourneyRequest & { name: string }) =>
+			post<SavedJourney>(`/teams/${teamID}/user-journeys`, body),
+		getJourney: (teamID: string, id: string) => get<SavedJourney>(`/teams/${teamID}/user-journeys/${id}`),
+		refreshJourney: (teamID: string, id: string) => post<SavedJourney>(`/teams/${teamID}/user-journeys/${id}/refresh`),
+		deleteJourney: (teamID: string, id: string) => del<{ deleted: boolean }>(`/teams/${teamID}/user-journeys/${id}`),
 		saveSettings: (teamID: string, settings: JiraSettings) => put<{ updated: boolean }>(`/teams/${teamID}/jira/settings`, settings),
 		testConnection: (teamID: string, settings: Partial<JiraSettings>) => post<{ ok: boolean }>(`/teams/${teamID}/jira/test-connection`, settings),
 		createSnapshot: (teamID: string, body: { name: string; start_date: string; end_date: string; all_worklogs: boolean; auto_refresh_enabled?: boolean; auto_refresh_time?: string; auto_refresh_timezone?: string }) => post<JiraSnapshot>(`/teams/${teamID}/jira/snapshots`, body),

@@ -189,3 +189,23 @@ CREATE TABLE IF NOT EXISTS snapshot_demos (
     scheduled_at TEXT NOT NULL DEFAULT '', -- YYYY-MM-DDTHH:MM wall-clock time, '' = unscheduled
     PRIMARY KEY (snapshot_id, issue_key)
 );
+
+-- Saved user journeys: a stored snapshot of one person's work between two dates.
+-- mate_id and subject_user_id are deliberately not foreign keys: a journey outlives both.
+CREATE TABLE IF NOT EXISTS user_journeys (
+    id              TEXT PRIMARY KEY,
+    team_id         TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL,
+    mate_id         TEXT NOT NULL,            -- team mate the journey is about
+    subject_user_id TEXT NOT NULL DEFAULT '', -- their login at the time, if linked
+    subject_name    TEXT NOT NULL,
+    account_id      TEXT NOT NULL,            -- Jira account, reused on refresh
+    start_date      TEXT NOT NULL,            -- YYYY-MM-DD
+    end_date        TEXT NOT NULL,            -- YYYY-MM-DD
+    data            TEXT NOT NULL DEFAULT '{}', -- JSON blob
+    created_by      TEXT NOT NULL,
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    refreshed_at    DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_journeys_team_id ON user_journeys(team_id);
