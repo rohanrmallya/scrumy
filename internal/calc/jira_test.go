@@ -45,3 +45,38 @@ func TestComputeUserDeltas(t *testing.T) {
 		t.Errorf("expected Charlie -1.0, got %+v", deltas[3])
 	}
 }
+
+func TestComputeUserDeltasIssueBreakdown(t *testing.T) {
+	entry := func(name string, hours float64, items ...models.JiraWorklogItem) models.JiraLeaderboardEntry {
+		return models.JiraLeaderboardEntry{AuthorName: name, HoursLogged: hours, Worklogs: items}
+	}
+	item := func(key string, hours float64) models.JiraWorklogItem {
+		return models.JiraWorklogItem{IssueKey: key, HoursLogged: hours}
+	}
+
+	deltas := ComputeUserDeltas(
+		[]models.JiraLeaderboardEntry{
+			entry("Mover", 5, item("A-1", 3), item("A-2", 2)),
+			entry("Legacy", 4),
+		},
+		[]models.JiraLeaderboardEntry{
+			entry("Mover", 5, item("A-2", 2), item("A-3", 3)),
+			entry("Legacy", 6, item("A-1", 6)),
+		},
+	)
+
+	got := map[string][]models.JiraIssueRefreshDelta{}
+	for _, d := range deltas {
+		got[d.AuthorName] = d.IssueDeltas
+	}
+
+	// Unchanged A-2 is omitted; hours moved from A-1 to A-3 show despite an equal total.
+	mover := got["Mover"]
+	if len(mover) != 2 || mover[0].IssueKey != "A-3" || mover[0].HoursDelta != 3 || mover[1].IssueKey != "A-1" || mover[1].HoursDelta != -3 {
+		t.Errorf("unexpected breakdown for Mover: %+v", mover)
+	}
+	// No previous per-ticket data means there is nothing to compare against.
+	if len(got["Legacy"]) != 0 {
+		t.Errorf("expected no breakdown for Legacy, got %+v", got["Legacy"])
+	}
+}

@@ -91,6 +91,16 @@ type JiraUserRefreshDelta struct {
 	PrevHoursLogged float64 `json:"prev_hours_logged"`
 	NewHoursLogged  float64 `json:"new_hours_logged"`
 	HoursDelta      float64 `json:"hours_delta"`
+	// IssueDeltas lists the tickets whose hours changed. Absent on history recorded before it was tracked.
+	IssueDeltas []JiraIssueRefreshDelta `json:"issue_deltas,omitempty"`
+}
+
+type JiraIssueRefreshDelta struct {
+	IssueKey     string  `json:"issue_key"`
+	IssueSummary string  `json:"issue_summary"`
+	PrevHours    float64 `json:"prev_hours_logged"`
+	NewHours     float64 `json:"new_hours_logged"`
+	HoursDelta   float64 `json:"hours_delta"`
 }
 
 type JiraZeroLogMember struct {

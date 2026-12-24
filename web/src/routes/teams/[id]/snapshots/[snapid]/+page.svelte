@@ -182,6 +182,7 @@
   let selectedRefreshLogId = $state<string>('');
   let modalSearchQuery = $state('');
   let modalOnlyChanges = $state(false);
+  let modalExpandedAuthor = $state('');
   let modalSortBy = $state<'delta' | 'hours' | 'name'>('delta');
 
   let editAutoRefreshEnabled = $state(false);
@@ -630,6 +631,7 @@
     }
     modalSearchQuery = '';
     modalOnlyChanges = false;
+    modalExpandedAuthor = '';
     modalSortBy = 'delta';
     showRefreshBreakdownModal = true;
   }
@@ -648,7 +650,7 @@
       : (selectedRefreshLog.user_deltas || []);
     
     let filtered = base.filter(d => {
-      if (modalOnlyChanges && d.hours_delta === 0) return false;
+      if (modalOnlyChanges && d.hours_delta === 0 && !d.issue_deltas?.length) return false;
       if (modalSearchQuery.trim()) {
         return d.author_name.toLowerCase().includes(modalSearchQuery.trim().toLowerCase());
       }
@@ -2223,7 +2225,7 @@
             <div style="display:flex; align-items:center; gap:12px;">
               <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; user-select:none; margin:0;">
                 <input type="checkbox" bind:checked={modalOnlyChanges} />
-                <span>Only changes ({selectedRefreshDeltas.filter(d => d.hours_delta !== 0).length})</span>
+                <span>Only changes ({selectedRefreshDeltas.filter(d => d.hours_delta !== 0 || d.issue_deltas?.length).length})</span>
               </label>
 
               <select class="input" style="padding:6px 8px; font-size:12px;" bind:value={modalSortBy}>
@@ -2237,6 +2239,9 @@
 
         <!-- Contributor List / Table -->
         <div style="flex:1; overflow-y:auto; padding:0; max-height:420px;">
+          {#if selectedRefreshDeltas.some(d => d.hours_delta !== 0) && !selectedRefreshDeltas.some(d => d.issue_deltas?.length)}
+            <div class="text-xs text-muted" style="padding:10px 16px;">Ticket details weren't recorded for this refresh.</div>
+          {/if}
           {#if selectedRefreshDeltas.length === 0}
             <div style="padding:40px; text-align:center; color:var(--c-text-3); font-size:13px;">
               No contributors found matching current filters.
@@ -2256,7 +2261,20 @@
                   <tr style="border-bottom:1px solid var(--c-border); background:var(--c-surface);">
                     <td style="padding:10px 16px; font-weight:600;">
                       <div style="display:flex; align-items:center; gap:8px;">
-                        <span>{d.author_name}</span>
+                        {#if d.issue_deltas?.length}
+                          <button
+                            type="button"
+                            aria-expanded={modalExpandedAuthor === d.author_name}
+                            onclick={() => modalExpandedAuthor = modalExpandedAuthor === d.author_name ? '' : d.author_name}
+                            style="display:inline-flex; align-items:center; gap:8px; background:transparent; border:none; padding:0; cursor:pointer; font:inherit; color:inherit;"
+                          >
+                            <span style="font-size:10px; width:10px; color:var(--c-text-3);">{modalExpandedAuthor === d.author_name ? '▼' : '▶'}</span>
+                            <span>{d.author_name}</span>
+                            <span class="text-muted" style="font-size:10px; font-weight:400;">{d.issue_deltas.length} ticket{d.issue_deltas.length === 1 ? '' : 's'}</span>
+                          </button>
+                        {:else}
+                          <span style="padding-left:18px;">{d.author_name}</span>
+                        {/if}
                         {#if d.prev_hours_logged === 0 && d.new_hours_logged > 0}
                           <span class="badge badge-primary" style="font-size:9px; padding:1px 5px;">New</span>
                         {/if}
@@ -2282,6 +2300,27 @@
                       {/if}
                     </td>
                   </tr>
+                  {#if modalExpandedAuthor === d.author_name}
+                    {#each d.issue_deltas ?? [] as t}
+                      <tr style="border-bottom:1px solid var(--c-border-2); background:var(--c-surface-2); font-size:11px;">
+                        <td style="padding:7px 16px 7px 34px; max-width:0;">
+                          <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title={t.issue_summary}>
+                            {#if team?.jira_url}
+                              <a href="{team.jira_url}/browse/{t.issue_key}" target="_blank" class="text-primary" style="font-weight:600; text-decoration:none;">{t.issue_key}</a>
+                            {:else}
+                              <strong>{t.issue_key}</strong>
+                            {/if}
+                            <span style="color:var(--c-text-2); margin-left:6px;">{t.issue_summary}</span>
+                          </div>
+                        </td>
+                        <td style="padding:7px 16px; text-align:right; color:var(--c-text-2);">{t.prev_hours_logged.toFixed(1)} hrs</td>
+                        <td style="padding:7px 16px; text-align:right;">{t.new_hours_logged.toFixed(1)} hrs</td>
+                        <td style="padding:7px 16px; text-align:right; font-weight:700; color:{t.hours_delta > 0 ? 'var(--c-success)' : 'var(--c-danger)'};">
+                          {t.hours_delta > 0 ? '+' : ''}{t.hours_delta.toFixed(1)} hrs
+                        </td>
+                      </tr>
+                    {/each}
+                  {/if}
                 {/each}
               </tbody>
             </table>

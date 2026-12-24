@@ -267,6 +267,15 @@ export interface JiraUserRefreshDelta {
 	prev_hours_logged: number;
 	new_hours_logged: number;
 	hours_delta: number;
+	issue_deltas?: JiraIssueRefreshDelta[];
+}
+
+export interface JiraIssueRefreshDelta {
+	issue_key: string;
+	issue_summary: string;
+	prev_hours_logged: number;
+	new_hours_logged: number;
+	hours_delta: number;
 }
 
 export interface JiraSnapshotRefresh {
