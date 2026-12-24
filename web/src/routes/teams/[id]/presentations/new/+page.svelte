@@ -2,6 +2,7 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { api, type IntroContent, type RetroContent, type PreviousData, type Epic, type Contributor } from '$lib/api';
+  import SnapshotContributors from '$lib/components/SnapshotContributors.svelte';
 
   const teamID = $derived($page.params.id);
   const type = $derived(($page.url.searchParams.get('type') ?? 'intro') as 'intro' | 'retro');
@@ -140,7 +141,12 @@
   <div class="card">
     <div class="card-header">
       <div class="flex items-center gap-2"><span style="font-size:18px;">👥</span><h2 class="font-semibold">Folks that contributed</h2></div>
-      <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
+      <div class="flex gap-2">
+        {#if type === 'intro'}
+          <SnapshotContributors teamID={teamID!} bind:contributors />
+        {/if}
+        <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
+      </div>
     </div>
     <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
       {#each contributors as c, i (i)}

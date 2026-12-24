@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type Presentation, type IntroContent, type RetroContent, type PreviousData, type Epic, type Learning, type Change, type Contributor, type JiraSnapshot } from '$lib/api';
+  import SnapshotContributors from '$lib/components/SnapshotContributors.svelte';
 
   const teamID = $derived($page.params.id);
   const presID = $derived($page.params.presid);
@@ -203,7 +204,12 @@
   <div class="card">
     <div class="card-header">
       <div class="flex items-center gap-2"><span style="font-size:18px;">👥</span><h2 class="font-semibold">Folks that contributed</h2></div>
-      <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
+      <div class="flex gap-2">
+        {#if pres.type === 'intro'}
+          <SnapshotContributors teamID={teamID!} bind:contributors />
+        {/if}
+        <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
+      </div>
     </div>
     <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
       {#each contributors as c, i (i)}
