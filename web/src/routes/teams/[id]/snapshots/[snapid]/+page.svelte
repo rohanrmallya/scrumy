@@ -470,6 +470,25 @@
     };
   });
 
+  // Story points and logged hours for issues currently in Jira's "In Progress" status category.
+  // Follows the planned/unplanned filter and the "Include all worklogs" toggle.
+  const inProgressStats = $derived.by(() => {
+    const useAll = showAllWorklogs && !!snapshot?.data?.totals_all;
+    let sp = 0;
+    let hours = 0;
+    for (const issue of snapshot?.data?.issues || []) {
+      if (issue.status_category_key !== 'indeterminate') continue;
+      if (activityFilter === 'planned' && issue.is_unplanned) continue;
+      if (activityFilter === 'unplanned' && !issue.is_unplanned) continue;
+      sp += issue.story_points || 0;
+      hours += (useAll ? issue.time_spent_hours_all : issue.time_spent_hours) || 0;
+    }
+    return {
+      sp: Math.round(sp * 10) / 10,
+      hoursPerSP: sp > 0 ? Math.round((hours / sp) * 100) / 100 : 0,
+    };
+  });
+
   const filteredLeaderboard = $derived(
     (computedData?.leaderboard || []).filter(entry =>
       entry.author_name.toLowerCase().includes(leaderboardSearchQuery.trim().toLowerCase())
@@ -1073,6 +1092,10 @@
           <p class="text-3xl font-bold" style="margin-top:6px; color:var(--c-success);">{snapshot.data.totals.total_story_points}</p>
         </div>
         <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
+          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">SP In Progress</p>
+          <p class="text-3xl font-bold" style="margin-top:6px; color:#f59f00;">{inProgressStats.sp}</p>
+        </div>
+        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
           <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Hours Logged</p>
           <p class="text-3xl font-bold" style="margin-top:6px; color:var(--c-primary);">{computedData.totalHoursLogged} <span class="text-sm font-normal text-muted">hrs</span></p>
         </div>
@@ -1083,6 +1106,10 @@
         <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
           <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Hours / SP</p>
           <p class="text-3xl font-bold" style="margin-top:6px;">{computedData.avgHoursPerSP} <span class="text-sm font-normal text-muted">avg</span></p>
+        </div>
+        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
+          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Hours / SP In Progress</p>
+          <p class="text-3xl font-bold" style="margin-top:6px;">{inProgressStats.hoursPerSP} <span class="text-sm font-normal text-muted">avg</span></p>
         </div>
       </div>
 
