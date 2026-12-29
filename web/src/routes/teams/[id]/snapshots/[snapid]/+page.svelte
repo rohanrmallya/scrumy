@@ -1,11 +1,16 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
+  import Avatar from '$lib/components/Avatar.svelte';
+  import Icon from '$lib/components/Icon.svelte';
+  import Modal from '$lib/components/Modal.svelte';
+  import SearchInput from '$lib/components/SearchInput.svelte';
   import { localScheduleTime, scheduleFields, timezoneLabel } from '$lib/schedule';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type JiraSnapshot, type Team, type TeamMate, type JiraUserRefreshDelta, type JiraLeaderboardEntry, type SnapshotDemo } from '$lib/api';
   import SnapshotDemos from '$lib/components/SnapshotDemos.svelte';
-  import { user } from '$lib/auth';
+  import { deltaClass, signed } from '$lib/format';
 
   const teamID = $derived($page.params.id as string);
   const snapshotID = $derived($page.params.snapid as string);
@@ -32,29 +37,6 @@
   let showAllWorklogs = $state(false);
   let expandedRefreshContributors = $state<Record<string, boolean>>({});
   let selectedHistoryId = $state<string>('');
-
-  function initials(name: string) {
-    if (!name) return '?';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-
-  function avatarBg(name: string) {
-    const palette = [
-      ['#DBEAFE', '#2563EB'],
-      ['#F3E8FF', '#7C3AED'],
-      ['#DCFCE7', '#16A34A'],
-      ['#FFEDD5', '#EA580C'],
-      ['#FCE7F3', '#DB2777'],
-      ['#E0E7FF', '#4F46E5'],
-      ['#FEF3C7', '#D97706'],
-      ['#ECFDF5', '#0D9488'],
-    ];
-    let h = 0;
-    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
-    return palette[h % palette.length];
-  }
 
   function formatHistoryDateTime(utcString: string) {
     if (!utcString) return '—';
@@ -143,7 +125,8 @@
   });
 
   const historyChart = $derived.by(() => {
-    const L = 36, R = 36, T = 12, B = 28, W = 720, H = 235;
+    const L = 36, R = 8, T = 22, B = 44, W = 720, H = 250;
+    const INSET = 34; // keeps the first and last bars off the axis labels
     const PW = W - L - R;
     const PH = H - T - B;
     const raw = historyAsc.map((log) => ({
@@ -153,28 +136,29 @@
       total: log.new_hours_logged || 0,
       delta: (log.new_hours_logged || 0) - (log.prev_hours_logged || 0),
     }));
-    const maxTotal = Math.max(10, ...raw.map((p) => p.total)) * 1.15;
-    const maxDelta = Math.max(2, ...raw.map((p) => Math.abs(p.delta))) * 1.35;
+    // Four equal steps of a round size: 1, 2, 5, 10, 20, 50 …
+    const rough = (Math.max(4, ...raw.map((p) => p.total)) * 1.05) / 4;
+    const mag = 10 ** Math.floor(Math.log10(rough));
+    const maxTotal = 4 * mag * ([1, 2, 5, 10].find((m) => m * mag >= rough) ?? 10);
     const n = raw.length;
-    const xPos = (i: number) => (n === 1 ? L + PW / 2 : L + (i * PW) / Math.max(1, n - 1));
+    const xPos = (i: number) => (n === 1 ? L + PW / 2 : L + INSET + (i * (PW - 2 * INSET)) / Math.max(1, n - 1));
     const yTot = (v: number) => T + PH - (Math.max(0, v) / maxTotal) * PH;
     const pts = raw.map((p, i) => {
       const x = xPos(i);
       const y = yTot(p.total);
-      const bh = (Math.max(0, p.delta) / maxDelta) * PH;
+      const bh = (Math.max(0, p.delta) / maxTotal) * PH;
       const by = T + PH - bh;
       return { ...p, x, y, barH: bh, barY: by };
     });
     const linePoints = pts.map((p) => `${p.x},${p.y}`).join(' ');
-    const grid = [0, 1, 2, 3, 4, 5].map((g) => {
-      const gy = T + (PH * g) / 5;
+    const grid = [0, 1, 2, 3, 4].map((g) => {
+      const gy = T + (PH * g) / 4;
       return {
         y: gy,
-        left: String(Math.round(maxTotal * (1 - g / 5))),
-        right: (maxDelta * (1 - g / 5)).toFixed(0),
+        left: String(Math.round(maxTotal * (1 - g / 4))),
       };
     });
-    return { pts, maxTotal, maxDelta, linePoints, grid, L, R, T, B, W, H, PH };
+    return { pts, linePoints, grid, L, R, T, W, H, PH };
   });
 
   // Contributor Refresh Breakdown Modal State
@@ -614,7 +598,7 @@
       }));
       const added = await api.teams.mates.bulkAdd(teamID, payload);
       teamMates = await api.teams.mates.list(teamID);
-      mateActionNotice = `Successfully added ${added.length} contributor(s) to team mates.`;
+      mateActionNotice = `Added ${added.added_count} to the team.`;
       setTimeout(() => { mateActionNotice = ''; }, 4000);
     } catch (e: any) {
       mateActionError = `Failed to add contributors: ${e.message}`;
@@ -733,7 +717,7 @@
       snapshot.next_run_at = res.next_run_at;
       editAutoRefreshEnabled = !!res.auto_refresh_enabled;
       editAutoRefreshTime = localScheduleTime(res);
-      autoRefreshNotice = isEn ? `✓ Auto-refresh scheduled for ${localScheduleTime(res)} ${timezoneLabel()} daily` : '✓ Auto-refresh disabled';
+      autoRefreshNotice = isEn ? `Auto-refresh scheduled for ${localScheduleTime(res)} ${timezoneLabel()} daily` : 'Auto-refresh disabled';
       setTimeout(() => { autoRefreshNotice = ''; }, 4000);
     } catch (e: any) {
       autoRefreshError = e.message;
@@ -752,7 +736,7 @@
       const res = await api.jira.runAutoRefresh(teamID, snapshot.id);
       const audit = res.audit;
       if (audit?.status === 'success') {
-        autoRefreshNotice = `✓ Auto-refresh executed successfully (${audit.duration_ms}ms)`;
+        autoRefreshNotice = `Auto-refresh executed successfully (${audit.duration_ms}ms)`;
         await loadData();
       } else if (audit?.status === 'skipped') {
         autoRefreshNotice = `ℹ️ Auto-refresh skipped: ${audit.message || 'Outside sprint active dates'}`;
@@ -765,8 +749,6 @@
       runningAutoRefreshNow = false;
     }
   }
-
-  let refreshingAll = $state(false);
 
   async function refreshSnapshot() {
     if (!confirm('Re-fetch snapshot data from Jira?')) return;
@@ -782,7 +764,7 @@
       expandedDevelopers = {};
       const zeroCount = updated?.refresh_history?.[0]?.zero_log_members?.length || 0;
       if (zeroCount > 0) {
-        alert(`Snapshot refreshed! ⚠️ Note: ${zeroCount} team member(s) have 0 logged hours.`);
+        alert(`Snapshot refreshed. Note: ${zeroCount} team member(s) have 0 logged hours.`);
       } else {
         alert('Snapshot refreshed successfully!');
       }
@@ -790,21 +772,6 @@
       alert(`Failed to refresh: ${e.message}`);
     } finally {
       refreshing = false;
-    }
-  }
-
-  async function refreshAllSnapshots() {
-    if (!confirm('Refresh snapshots across all projects now?')) return;
-    refreshingAll = true;
-    try {
-      const res = await api.admin.refreshAllSnapshots();
-      const updated = await api.jira.getSnapshot(teamID, snapshotID);
-      snapshot = updated;
-      alert(`All projects snapshot refresh complete: ${res.refreshed} refreshed, ${res.skipped} skipped, ${res.failed} failed out of ${res.total} snapshots.`);
-    } catch (e: any) {
-      alert(`Failed to refresh all snapshots: ${e.message}`);
-    } finally {
-      refreshingAll = false;
     }
   }
 
@@ -954,694 +921,285 @@
   <title>{snapshot?.name ?? 'Snapshot Details'} – Scrumy</title>
 </svelte:head>
 
+{#snippet issueKey(key: string)}
+  {#if team?.jira_url}
+    <a href="{team.jira_url}/browse/{key}" target="_blank" rel="noreferrer" class="link nowrap">{key}</a>
+  {:else}
+    <span class="font-medium nowrap">{key}</span>
+  {/if}
+{/snippet}
+
+{#snippet zeroMembers(members: { name: string }[])}
+  <div class="flex wrap gap-2" style="margin-top:8px;">
+    {#each members as m}
+      <span class="person"><Avatar name={m.name} small /> {m.name}</span>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet scheduleBadge()}
+  {#if snapshotActiveStatus === 'active'}
+    <span class="badge badge-success">Active</span>
+  {:else if snapshotActiveStatus === 'upcoming'}
+    <span class="badge badge-warning">Upcoming</span>
+  {:else}
+    <span class="badge">Ended</span>
+  {/if}
+{/snippet}
+
 <div class="page-content fade-in">
   {#if loading}
-    <div class="flex items-center gap-3" style="padding:40px 0">
-      <span class="spinner"></span>
-      <span class="text-muted">Loading snapshot…</span>
-    </div>
+    <div class="loading"><span class="spinner"></span> Loading snapshot…</div>
   {:else if error}
-    <div class="badge badge-danger" style="padding:12px 20px; border-radius:8px; font-size:14px; text-transform:none; letter-spacing:0; font-weight:400;">
-      ⚠️ {error}
-    </div>
-    <div style="margin-top:20px;">
-      <a href="/teams/{teamID}" class="btn btn-secondary">← Back to Workspace</a>
-    </div>
+    <a href="/teams/{teamID}" class="back-link"><Icon name="arrow-left" size={14} /> Back to team</a>
+    <Alert>{error}</Alert>
   {:else if snapshot}
-    <!-- Back Navigation Link -->
-    <div style="margin-bottom: 10px;">
-      <a href="/teams/{teamID}" style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--c-text-2); font-weight:500;">
-        <span style="font-size:15px;">←</span> Back to Sprints
-      </a>
-    </div>
-
-    <!-- Header Actions Panel -->
-    <div class="flex justify-between items-center" style="margin-bottom: 18px; gap: 16px; flex-wrap: wrap;">
+    <a href="/teams/{teamID}/snapshots" class="back-link"><Icon name="arrow-left" size={14} /> Snapshots</a>
+    <div class="page-header" style="margin-bottom:12px;">
       <div>
-        <h1 style="font-size:28px; font-weight:800; letter-spacing:-0.02em; margin:0; color:#11142b;">{snapshot.name}</h1>
-        <p style="margin-top:4px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--c-text-3);">
+        <h1 class="text-2xl font-semibold">{snapshot.name}</h1>
+        <p>
           {formatSprintRange(snapshot.start_date, snapshot.end_date)}
-          {#if showAllWorklogs && snapshot.data.totals_all}
-            <span style="font-size:11px; padding:2px 8px; border-radius:999px; background:var(--c-warning-lt); color:#b45309; font-weight:500;">all worklogs</span>
-          {:else}
-            <span style="font-size:11px; padding:2px 8px; border-radius:999px; background:var(--c-surface-2); color:var(--c-text-2); font-weight:500;">filtered worklogs</span>
-          {/if}
+          · {showAllWorklogs && snapshot.data.totals_all ? 'all worklogs' : 'worklogs in range'}
         </p>
       </div>
-      <div class="flex gap-2" style="flex-wrap:wrap;">
+      <div class="flex gap-2 wrap">
         {#if team?.is_admin}
-          <button
-            onclick={() => { showAutoRefreshModal = true; }}
-            style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--c-border-2); border-radius:8px; padding:8px 14px; font-size:13px; font-weight:500; color:var(--c-text);"
-            title="Configure daily automatic refresh"
-          >
-            {#if snapshot.auto_refresh_enabled}
-              <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-success);"></span>
-              <span>⏰ Auto-Refresh: {localScheduleTime(snapshot)} {timezoneLabel()}</span>
-              {#if snapshotActiveStatus === 'active'}
-                <span class="badge badge-success" style="font-size:10px; padding:1px 6px;">Active</span>
-              {:else if snapshotActiveStatus === 'upcoming'}
-                <span class="badge badge-warning" style="font-size:10px; padding:1px 6px;">Upcoming</span>
-              {:else}
-                <span class="badge badge-secondary" style="font-size:10px; padding:1px 6px;">Expired</span>
-              {/if}
+          <button class="btn btn-secondary" onclick={() => (showAutoRefreshModal = true)} title="Daily refresh settings">
+            <span class="dot" class:on={snapshot.auto_refresh_enabled && snapshotActiveStatus === 'active'}></span>
+            {#if !snapshot.auto_refresh_enabled}
+              Auto-refresh off
+            {:else if snapshotActiveStatus === 'active' || snapshotActiveStatus === 'upcoming'}
+              Daily, {localScheduleTime(snapshot)} {timezoneLabel()}
             {:else}
-              <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-text-3);"></span>
-              <span>⏰ Auto-Refresh: Off</span>
+              Auto-refresh ended
             {/if}
           </button>
         {/if}
-        <button onclick={exportToCSV} style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--c-border-2); border-radius:8px; padding:8px 14px; font-size:13px; font-weight:500; color:var(--c-text);">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Export to CSV
-        </button>
+        <button class="btn btn-secondary" onclick={exportToCSV}><Icon name="download" /> Export CSV</button>
         {#if team?.is_admin}
-          <button onclick={refreshSnapshot} disabled={refreshing || refreshingAll} style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--c-border-2); border-radius:8px; padding:8px 14px; font-size:13px; font-weight:500; color:var(--c-text);">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            {refreshing ? 'Refreshing...' : 'Refresh'}
-          </button>
-          {#if $user?.role === 'admin'}
-            <button onclick={refreshAllSnapshots} disabled={refreshing || refreshingAll} style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--c-primary); border-radius:8px; padding:8px 14px; font-size:13px; font-weight:500; color:var(--c-primary);" title="Refresh snapshots across all projects">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-              {refreshingAll ? 'Refreshing All…' : 'Refresh All Projects'}
-            </button>
-          {/if}
-          <button onclick={deleteSnapshot} disabled={deleting} style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid #fca5a5; border-radius:8px; padding:8px 18px; font-size:13px; font-weight:500; color:#dc2626;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            {deleting ? 'Deleting...' : 'Delete'}
+          <button class="btn btn-primary" onclick={refreshSnapshot} disabled={refreshing}>
+            {#if refreshing}<span class="spinner"></span> Refreshing…{:else}<Icon name="refresh" /> Refresh{/if}
           </button>
         {/if}
       </div>
     </div>
 
-    <!-- Snapshot Tabs -->
-    <div class="flex gap-6" style="border-bottom:1px solid var(--c-border); margin-bottom:20px; padding-bottom:0;">
+    <div class="tabs">
+      <button class="tab-btn" class:active={activeTab === 'overview'} onclick={() => (activeTab = 'overview')}>Overview</button>
+      <button class="tab-btn" class:active={activeTab === 'issues'} onclick={() => (activeTab = 'issues')}>Issues<span class="count">{snapshot.data.issues?.length || 0}</span></button>
+      <button class="tab-btn" class:active={activeTab === 'demos'} onclick={() => (activeTab = 'demos')}>Demos<span class="count">{demos.length}</span></button>
       <button
-        class="tab-btn {activeTab === 'overview' ? 'active' : ''}"
-        onclick={() => activeTab = 'overview'}
-      >
-        <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">📊</span> Overview</span>
-      </button>
-      <button
-        class="tab-btn {activeTab === 'issues' ? 'active' : ''}"
-        onclick={() => activeTab = 'issues'}
-      >
-        <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">📋</span> Issues ({snapshot.data.issues?.length || 0})</span>
-      </button>
-      <button
-        class="tab-btn {activeTab === 'demos' ? 'active' : ''}"
-        onclick={() => activeTab = 'demos'}
-      >
-        <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">🎬</span> Demos ({demos.length})</span>
-      </button>
-      <button
-        class="tab-btn {activeTab === 'history' ? 'active' : ''}"
+        class="tab-btn"
+        class:active={activeTab === 'history'}
         onclick={() => { activeTab = 'history'; if (!selectedHistoryId && snapshot?.refresh_history?.[0]) selectedHistoryId = snapshot.refresh_history[0].id; }}
-      >
-        <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">🔄</span> Snapshot History ({snapshot.refresh_history?.length || 0})</span>
-      </button>
-      <button
-        class="tab-btn {activeTab === 'settings' ? 'active' : ''}"
-        onclick={() => { activeTab = 'settings'; resetSnapshotForm(); }}
-      >
-        <span style="display:inline-flex; align-items:center; gap:6px;"><span style="font-size:13px;">⚙️</span> Settings</span>
-      </button>
+      >History<span class="count">{snapshot.refresh_history?.length || 0}</span></button>
+      <button class="tab-btn" class:active={activeTab === 'settings'} onclick={() => { activeTab = 'settings'; resetSnapshotForm(); }}>Settings</button>
     </div>
 
-    <!-- Tab Content -->
-    <div style="display:flex; flex-direction:column; gap:24px;">
+    <div class="stack" style="gap:20px;">
       {#if activeTab === 'overview'}
-        {#if mateActionNotice}
-          <div style="background:rgba(34, 197, 94, 0.1); border:1px solid rgba(34, 197, 94, 0.3); border-radius:8px; padding:10px 14px; font-size:12px; color:var(--c-success); display:flex; justify-content:space-between; align-items:center;">
-            <span>✓ {mateActionNotice}</span>
-            <button onclick={() => mateActionNotice = ''} style="background:none; border:none; color:inherit; cursor:pointer;">✕</button>
-          </div>
-        {/if}
-        {#if mateActionError}
-          <div style="background:rgba(239, 68, 68, 0.1); border:1px solid rgba(239, 68, 68, 0.3); border-radius:8px; padding:10px 14px; font-size:12px; color:var(--c-danger); display:flex; justify-content:space-between; align-items:center;">
-            <span>⚠️ {mateActionError}</span>
-            <button onclick={() => mateActionError = ''} style="background:none; border:none; color:inherit; cursor:pointer;">✕</button>
-          </div>
-        {/if}
+        {#if mateActionNotice}<Alert tone="success" ondismiss={() => (mateActionNotice = '')}>{mateActionNotice}</Alert>{/if}
+        {#if mateActionError}<Alert ondismiss={() => (mateActionError = '')}>{mateActionError}</Alert>{/if}
+
+        <div class="stats">
+          <div class="stat"><p class="stat-label">Points done</p><p class="stat-value">{snapshot.data.totals.total_story_points}</p></div>
+          <div class="stat"><p class="stat-label">Points in progress</p><p class="stat-value">{inProgressStats.sp}</p></div>
+          <div class="stat"><p class="stat-label">Hours logged</p><p class="stat-value">{computedData.totalHoursLogged}</p></div>
+          <div class="stat"><p class="stat-label">Worklogs</p><p class="stat-value">{computedData.totalWorkLogs}</p></div>
+          <div class="stat"><p class="stat-label">Hours / point</p><p class="stat-value">{computedData.avgHoursPerSP}</p></div>
+          <div class="stat"><p class="stat-label">In progress, h / pt</p><p class="stat-value">{inProgressStats.hoursPerSP}</p></div>
+        </div>
 
         {#if zeroWorklogTeamMates.length > 0}
-          <div style="background:rgba(239, 68, 68, 0.05); border:1px solid rgba(239, 68, 68, 0.25); border-radius:10px; padding:14px 18px; display:flex; align-items:flex-start; gap:14px; box-shadow:var(--shadow-sm);">
-            <span style="font-size:22px; line-height:1; margin-top:2px;">⚠️</span>
-            <div style="flex:1;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-wrap:wrap; gap:8px;">
-                <span style="font-size:13px; font-weight:700; color:var(--c-danger);">
-                  {zeroWorklogTeamMates.length} {zeroWorklogTeamMates.length === 1 ? 'Team Mate has' : 'Team Mates have'} 0 hours logged in this snapshot
-                </span>
-                <span class="badge badge-danger" style="font-size:10px; font-weight:700; padding:2px 8px;">0.0 hrs Logged</span>
-              </div>
-              <p style="font-size:12px; color:var(--c-text-2); margin:0 0 10px 0; line-height:1.5;">
-                The following registered team mates have no work logged within this snapshot period:
-              </p>
-              <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                {#each zeroWorklogTeamMates as m}
-                  <span style="display:inline-flex; align-items:center; gap:6px; background:var(--c-surface); border:1px solid var(--c-border); border-radius:20px; padding:3px 10px; font-size:11px; font-weight:600; color:var(--c-text); box-shadow:var(--shadow-sm);">
-                    <span style="width:20px; height:20px; border-radius:50%; background:{avatarBg(m.name)[0]}; color:{avatarBg(m.name)[1]}; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700;">
-                      {initials(m.name)}
-                    </span>
-                    <span>{m.name}</span>
-                    {#if m.username}
-                      <span style="color:var(--c-primary); font-size:10px; font-weight:500;">(@{m.username})</span>
-                    {/if}
-                    {#if m.role}
-                      <span class="badge" style="font-size:9px; padding:0 5px;">{m.role}</span>
-                    {/if}
-                  </span>
+          <Alert tone="warning">
+            <strong class="font-medium">{zeroWorklogTeamMates.length} team mate{zeroWorklogTeamMates.length === 1 ? ' has' : 's have'} no hours logged in this period</strong>
+            {@render zeroMembers(zeroWorklogTeamMates)}
+          </Alert>
+        {/if}
+
+        <section class="card card-body num">
+          <div class="flex items-center justify-between wrap gap-3" style="margin-bottom:12px;">
+            <h2 class="section-title">Planned and unplanned work</h2>
+            <div class="flex wrap gap-4 text-sm text-muted">
+              <span class="flex items-center gap-2"><span class="dot" style="background:var(--c-primary);"></span> Planned {plannedStats.plannedHours} h ({plannedStats.plannedPct}%) · {plannedStats.plannedSP} SP</span>
+              <span class="flex items-center gap-2"><span class="dot" style="background:var(--c-unplanned);"></span> Unplanned {plannedStats.unplannedHours} h ({plannedStats.unplannedPct}%) · {plannedStats.unplannedSP} SP</span>
+            </div>
+          </div>
+          <div class="meter" style="height:8px;">
+            <span style="width:{plannedStats.plannedPct}%;"></span>
+            <span class="unplanned" style="width:{plannedStats.unplannedPct}%;"></span>
+          </div>
+        </section>
+
+        <section class="card clip">
+          <div class="card-header">
+            <h2>Hours by person<span class="count">{filteredLeaderboard.length}</span></h2>
+            <div class="flex items-center wrap gap-4">
+              <label class="check" title={!snapshot.data.totals_all ? 'Refresh this snapshot to enable this' : ''}>
+                <input type="checkbox" bind:checked={showAllWorklogs} disabled={!snapshot.data.totals_all} />
+                Include all worklogs
+              </label>
+              <label class="check"><input type="checkbox" bind:checked={doneIssuesOnly} /> Done issues only</label>
+              <div class="segmented">
+                {#each [['all', 'All'], ['planned', 'Planned'], ['unplanned', 'Unplanned']] as [value, label]}
+                  <button type="button" class:active={activityFilter === value} aria-pressed={activityFilter === value} onclick={() => (activityFilter = value as typeof activityFilter)}>{label}</button>
                 {/each}
               </div>
             </div>
           </div>
-        {/if}
-
-        <!-- Metrics Summary Cards -->
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px;">
-        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
-          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">SP Burned</p>
-          <p class="text-3xl font-bold" style="margin-top:6px; color:var(--c-success);">{snapshot.data.totals.total_story_points}</p>
-        </div>
-        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
-          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">SP In Progress</p>
-          <p class="text-3xl font-bold" style="margin-top:6px; color:#f59f00;">{inProgressStats.sp}</p>
-        </div>
-        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
-          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Hours Logged</p>
-          <p class="text-3xl font-bold" style="margin-top:6px; color:var(--c-primary);">{computedData.totalHoursLogged} <span class="text-sm font-normal text-muted">hrs</span></p>
-        </div>
-        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
-          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Worklogs Count</p>
-          <p class="text-3xl font-bold" style="margin-top:6px;">{computedData.totalWorkLogs}</p>
-        </div>
-        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
-          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Hours / SP</p>
-          <p class="text-3xl font-bold" style="margin-top:6px;">{computedData.avgHoursPerSP} <span class="text-sm font-normal text-muted">avg</span></p>
-        </div>
-        <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm);">
-          <p class="text-xs text-muted font-semibold" style="text-transform:uppercase; letter-spacing:0.05em; font-size:10px;">Hours / SP In Progress</p>
-          <p class="text-3xl font-bold" style="margin-top:6px;">{inProgressStats.hoursPerSP} <span class="text-sm font-normal text-muted">avg</span></p>
-        </div>
-      </div>
-
-      
-<!-- Planned vs. Unplanned Work Allocation Banner -->
-      <div style="background:var(--c-surface); padding:20px; border-radius:10px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm); display:flex; flex-direction:column; gap:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-          <div>
-            <h3 class="font-semibold text-sm" style="margin:0; display:flex; align-items:center; gap:8px;">
-              <span>⚖️</span> Work Allocation (Planned vs. Unplanned)
-            </h3>
-            <p class="text-xs text-muted" style="margin:4px 0 0 0;">
-              Total: <strong>{plannedStats.totalHours} hrs</strong> across {plannedStats.plannedCount + plannedStats.unplannedCount} issues in snapshot
-            </p>
-          </div>
-          <div style="display:flex; align-items:center; gap:16px; font-size:12px; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span style="width:10px; height:10px; border-radius:50%; background:var(--c-primary); display:inline-block;"></span>
-              <span><strong>Planned:</strong> {plannedStats.plannedHours} hrs ({plannedStats.plannedPct}%) • {plannedStats.plannedSP} SP</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span style="width:10px; height:10px; border-radius:50%; background:#f59f00; display:inline-block;"></span>
-              <span><strong>Unplanned:</strong> {plannedStats.unplannedHours} hrs ({plannedStats.unplannedPct}%) • {plannedStats.unplannedSP} SP</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Split Progress Bar -->
-        <div style="width:100%; height:8px; background:var(--c-surface-2); border-radius:4px; overflow:hidden; display:flex;">
-          <div 
-            style="height:100%; width:{plannedStats.plannedPct}%; background:var(--c-primary); transition:width 300ms ease;" 
-            title="Planned: {plannedStats.plannedHours} hrs ({plannedStats.plannedPct}%)"
-          ></div>
-          <div 
-            style="height:100%; width:{plannedStats.unplannedPct}%; background:#f59f00; transition:width 300ms ease;" 
-            title="Unplanned: {plannedStats.unplannedHours} hrs ({plannedStats.unplannedPct}%)"
-          ></div>
-        </div>
-      </div>
-
-      
-      <!-- Logged Hours Leaderboard Accordion Card -->
-        <div class="card">
-          <div class="card-header" style="display:flex; flex-direction:column; gap:12px; align-items:stretch; padding:16px 20px;">
-            <div class="flex justify-between items-center" style="flex-wrap:wrap; gap:12px;">
-              <div>
-                <h2 class="font-semibold text-base" style="display:flex; align-items:center; gap:8px; margin:0;">
-                  <span>{activityFilter === 'unplanned' ? '⚡' : activityFilter === 'planned' ? '📋' : '🏆'}</span>
-                  {#if activityFilter === 'unplanned'}
-                    Unplanned Hours Leaderboard
-                  {:else if activityFilter === 'planned'}
-                    Planned Hours Leaderboard
-                  {:else}
-                    Logged Hours Leaderboard
-                  {/if}
-                </h2>
-                {#if activityFilter === 'unplanned'}
-                  <p class="text-xs text-muted" style="margin:2px 0 0 0; color:#f59f00;">
-                    Ranked by developers who logged the most hours on unplanned tickets
-                  </p>
-                {/if}
-              </div>
-
-              <div class="flex items-center gap-3" style="flex-wrap: wrap;">
-                <!-- Activity Filter Tabs -->
-                <div style="display:inline-flex; background:var(--c-surface-2); border-radius:6px; padding:2px; border:1px solid var(--c-border-2);">
-                  <button 
-                    type="button"
-                    style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:4px; border:none; cursor:pointer; background:{activityFilter === 'all' ? 'var(--c-surface)' : 'transparent'}; color:{activityFilter === 'all' ? 'var(--c-text)' : 'var(--c-text-3)'}; box-shadow:{activityFilter === 'all' ? 'var(--shadow-sm)' : 'none'}; transition:all 150ms ease;"
-                    onclick={() => activityFilter = 'all'}
-                  >
-                    All Work
-                  </button>
-                  <button 
-                    type="button"
-                    style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:4px; border:none; cursor:pointer; background:{activityFilter === 'planned' ? 'var(--c-surface)' : 'transparent'}; color:{activityFilter === 'planned' ? 'var(--c-primary)' : 'var(--c-text-3)'}; box-shadow:{activityFilter === 'planned' ? 'var(--shadow-sm)' : 'none'}; transition:all 150ms ease;"
-                    onclick={() => activityFilter = 'planned'}
-                  >
-                    📋 Planned Only
-                  </button>
-                  <button 
-                    type="button"
-                    style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:4px; border:none; cursor:pointer; background:{activityFilter === 'unplanned' ? 'var(--c-surface)' : 'transparent'}; color:{activityFilter === 'unplanned' ? '#f59f00' : 'var(--c-text-3)'}; box-shadow:{activityFilter === 'unplanned' ? 'var(--shadow-sm)' : 'none'}; transition:all 150ms ease;"
-                    onclick={() => activityFilter = 'unplanned'}
-                    title="Rank contributors who spent the most time on unplanned activities"
-                  >
-                    ⚡ Unplanned Only
-                  </button>
-                </div>
-
-                <!-- Worklog Filter Switch -->
-                <label 
-                  style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; font-weight:normal; user-select:none; margin:0;"
-                  title={!snapshot.data.totals_all ? "Click Refresh to enable this toggle for older snapshots" : ""}
-                >
-                  <input type="checkbox" bind:checked={showAllWorklogs} disabled={!snapshot.data.totals_all} />
-                  <span>Include all worklogs</span>
-                </label>
-
-                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; font-weight:normal; user-select:none; margin:0;">
-                  <input type="checkbox" bind:checked={doneIssuesOnly} />
-                  <span>Done Tasks Only</span>
-                </label>
-                <span class="badge badge-primary">{filteredLeaderboard.length} Developers</span>
-                {#if team?.is_admin && unaddedLeaderboardContributors.length > 0}
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    onclick={addAllLeaderboardContributors}
-                    disabled={bulkAddingAll}
-                    style="font-size:11px; padding:3px 10px; display:inline-flex; align-items:center; gap:4px;"
-                    title="Add {unaddedLeaderboardContributors.length} non-teammate contributor(s) to Team Mates"
-                  >
-                    <span>+ Add All to Team</span>
-                    <span class="badge badge-primary" style="font-size:10px; padding:1px 5px;">{unaddedLeaderboardContributors.length}</span>
-                  </button>
-                {/if}
-              </div>
-            </div>
-            
-            <!-- Search bar inline -->
-            <div style="position:relative; width:100%;">
-              <span style="position:absolute; left:12px; top:50%; transform:translateY(-50%); font-size:14px; color:var(--c-text-3);">🔍</span>
-              <input 
-                type="text" 
-                class="input" 
-                placeholder="Search contributors..." 
-                bind:value={leaderboardSearchQuery} 
-                style="padding-left:36px; background:var(--c-bg);"
-              />
-              {#if leaderboardSearchQuery}
-                <button 
-                  onclick={() => leaderboardSearchQuery = ''} 
-                  style="position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; font-size:12px; color:var(--c-text-3); cursor:pointer;"
-                >
-                  ✕
-                </button>
-              {/if}
-            </div>
-          </div>
-
-          <div style="display:flex; flex-direction:column; padding:12px 20px; gap:10px; background:var(--c-bg);">
-            {#if !snapshot.data.leaderboard || snapshot.data.leaderboard.length === 0}
-              <p class="text-xs text-muted" style="padding:20px 0; text-align:center;">No work logged within this period.</p>
-            {:else if filteredLeaderboard.length === 0}
-              <p class="text-xs text-muted" style="padding:20px 0; text-align:center;">No developers match your query.</p>
-            {:else}
-              {#each filteredLeaderboard as entry, idx}
-                {@const isExpanded = !!expandedDevelopers[entry.author_name]}
-                {@const uDelta = userDeltaMap[entry.author_name]}
-                {@const mate = findTeamMate(entry)}
-                <div 
-                  style="background:var(--c-surface); border:1px solid var(--c-border); border-radius:8px; overflow:hidden; transition:all 150ms ease; box-shadow:var(--shadow-sm);"
-                >
-                  <!-- Row Trigger Button -->
-                  <button 
-                    onclick={() => expandedDevelopers[entry.author_name] = !isExpanded}
-                    style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:16px 20px; background:none; border:none; text-align:left; cursor:pointer; gap:16px; outline:none;"
-                    onmouseover={e => e.currentTarget.style.background = 'rgba(7C, 110, 245, 0.03)'}
-                    onmouseout={e => e.currentTarget.style.background = 'none'}
-                  >
-                    <div style="display:flex; align-items:center; gap:14px; flex:1;">
-                      <span 
-                        style="font-size:12px; font-weight:700; color:var(--c-text-2); width:24px; height:24px; border-radius:50%; background:var(--c-surface-2); display:flex; align-items:center; justify-content:center;"
-                      >
-                        {idx + 1}
-                      </span>
-                      <div style="flex:1;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:8px;">
-                          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span class="font-bold text-sm" style="color:var(--c-text);">{entry.author_name}</span>
-                            {#if mate}
-                              <span
-                                class="badge badge-success"
-                                style="font-size:10px; padding:2px 7px; font-weight:600; display:inline-flex; align-items:center; gap:4px; border-radius:4px;"
-                                title="Team Mate{mate.username ? ` (@${mate.username})` : ''}{mate.role ? ` • ${mate.role}` : ''}"
-                              >
-                                <span>✓ Team Mate</span>
-                                {#if mate.username}
-                                  <span style="font-size:9px; opacity:0.85;">@{mate.username}</span>
-                                {/if}
-                              </span>
-                            {:else if team?.is_admin}
-                              <button
-                                type="button"
-                                class="btn btn-ghost btn-sm"
-                                style="font-size:10px; padding:2px 7px; height:auto; color:var(--c-primary); border:1px solid var(--c-primary); border-radius:4px; display:inline-flex; align-items:center; gap:3px;"
-                                onclick={(e) => { e.stopPropagation(); addContributorToTeam(entry); }}
-                                disabled={addingMateName === entry.author_name}
-                                title="Add {entry.author_name} to Team Mates"
-                              >
-                                {addingMateName === entry.author_name ? 'Adding…' : '+ Add to Team'}
-                              </button>
-                            {/if}
-                            {#if entry.planned_hours !== undefined && entry.unplanned_hours !== undefined}
-                              <span class="text-xs text-muted" style="font-size:11px;">
-                                (Planned: <strong>{entry.planned_hours}h ({entry.planned_pct ?? 0}%)</strong> • Unplanned: <strong style="color:{entry.unplanned_hours > 0 ? '#f59f00' : 'inherit'};">{entry.unplanned_hours}h ({entry.unplanned_pct ?? 0}%)</strong>)
-                              </span>
-                            {/if}
-                            {#if uDelta}
-                              {#if uDelta.hours_delta > 0}
-                                <span 
-                                  class="badge badge-success" 
-                                  style="font-size:10px; padding:2px 6px; font-weight:700; display:inline-flex; align-items:center; gap:2px; border-radius:4px;"
-                                  title="Added in last refresh: +{uDelta.hours_delta.toFixed(1)} hrs ({uDelta.prev_hours_logged.toFixed(1)} → {uDelta.new_hours_logged.toFixed(1)} hrs)"
-                                >
-                                  +{uDelta.hours_delta.toFixed(1)} hrs
-                                </span>
-                              {:else if uDelta.hours_delta < 0}
-                                <span 
-                                  class="badge badge-danger" 
-                                  style="font-size:10px; padding:2px 6px; font-weight:700; display:inline-flex; align-items:center; gap:2px; border-radius:4px;"
-                                  title="Reduced in last refresh: {uDelta.hours_delta.toFixed(1)} hrs ({uDelta.prev_hours_logged.toFixed(1)} → {uDelta.new_hours_logged.toFixed(1)} hrs)"
-                                >
-                                  {uDelta.hours_delta.toFixed(1)} hrs
-                                </span>
-                              {/if}
-                            {/if}
-                          </div>
-                          <span class="font-semibold text-sm" style="color:{activityFilter === 'unplanned' ? '#f59f00' : 'var(--c-primary)'};">
-                            {entry.hours_logged.toFixed(1)} hrs <span class="text-xs text-muted font-normal">({entry.percentage.toFixed(0)}%)</span>
-                          </span>
-                        </div>
-                        <div style="width:100%; height:6px; background:var(--c-surface-2); border-radius:3px; overflow:hidden;">
-                          <div style="height:100%; width:{entry.percentage}%; background:{activityFilter === 'unplanned' ? '#f59f00' : 'var(--c-primary)'}; border-radius:3px;"></div>
-                        </div>
-                      </div>
-                    </div>
-                    <!-- Accordion Indicator -->
-                    <span style="font-size:10px; color:var(--c-text-3); transition:transform 200ms ease; transform:rotate({isExpanded ? '90deg' : '0deg'});">
-                      ▶
-                    </span>
-                  </button>
-
-                  <!-- Expanded Tasks List -->
-                  {#if isExpanded}
-                    <div style="border-top:1px solid var(--c-border); padding:16px 20px; background:var(--c-surface);">
-                      {#if uDelta && uDelta.hours_delta !== 0}
-                        <div style="margin-bottom:12px; padding:8px 12px; border-radius:6px; background:var(--c-surface-2); border:1px solid var(--c-border); font-size:11px; display:flex; justify-content:space-between; align-items:center;">
-                          <span class="text-muted" style="display:inline-flex; align-items:center; gap:6px;">
-                            <span>🔄</span> <strong>Last Refresh:</strong> {uDelta.prev_hours_logged.toFixed(1)} hrs → {uDelta.new_hours_logged.toFixed(1)} hrs
-                          </span>
-                          <span style="font-weight:700; color:{uDelta.hours_delta > 0 ? 'var(--c-success)' : 'var(--c-danger)'};">
-                            {uDelta.hours_delta > 0 ? '+' : ''}{uDelta.hours_delta.toFixed(1)} hrs
-                          </span>
-                        </div>
-                      {/if}
-                      {#if !entry.worklogs || entry.worklogs.length === 0}
-                        <div style="padding:10px 0; text-align:center; color:var(--c-text-3); font-size:11px;">
-                          <p>No per-task worklogs recorded in snapshot.</p>
-                          <p style="font-size:9px; margin-top:2px;">Re-generate or click "Refresh" to fetch worklogs detail from Jira.</p>
-                        </div>
-                      {:else}
-                        <div style="overflow-x:auto;">
-                          <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12px;">
-                            <thead>
-                              <tr style="border-bottom:1px solid var(--c-border); color:var(--c-text-3); font-size:11px;">
-                                <th style="padding:6px 8px; font-weight:600; width:110px;">Issue Key</th>
-                                <th style="padding:6px 8px; font-weight:600;">Summary</th>
-                                <th style="padding:6px 8px; font-weight:600; width:100px;">Classification</th>
-                                <th style="padding:6px 8px; font-weight:600; text-align:right; width:100px;">Logged Hours</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {#each entry.worklogs as wl}
-                                {@const isWlUnplanned = !!issueMap[wl.issue_key]?.is_unplanned}
-                                <tr style="border-bottom:1px solid var(--c-border-2);">
-                                  <td style="padding:8px; font-weight:600; white-space:nowrap;">
-                                    {#if team?.jira_url}
-                                      <a href="{team.jira_url}/browse/{wl.issue_key}" target="_blank" class="text-primary" style="text-decoration:none;">{wl.issue_key}</a>
-                                    {:else}
-                                      {wl.issue_key}
-                                    {/if}
-                                  </td>
-                                  <td style="padding:8px; max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title={wl.issue_summary}>
-                                    {wl.issue_summary || '—'}
-                                  </td>
-                                  <td style="padding:8px; white-space:nowrap;">
-                                    {#if isWlUnplanned}
-                                      <span class="badge badge-warning" style="font-size:10px; padding:2px 6px;">⚡ Unplanned</span>
-                                    {:else}
-                                      <span class="badge badge-default" style="font-size:10px; padding:2px 6px;">📋 Planned</span>
-                                    {/if}
-                                  </td>
-                                  <td style="padding:8px; text-align:right; font-weight:600; color:{isWlUnplanned ? '#f59f00' : 'var(--c-primary)'};">
-                                    {wl.hours_logged.toFixed(1)} hrs
-                                  </td>
-                                </tr>
-                              {/each}
-                            </tbody>
-                          </table>
-                        </div>
-                      {/if}
-                    </div>
-                  {/if}
-                </div>
-              {/each}
-            {/if}
-          </div>
-        </div>
-
-        {#if zeroWorklogTeamMates.length > 0}
-          <!-- Zero Worklog Team Mates Card -->
-          <div style="background:var(--c-surface); border:1px solid var(--c-border); border-radius:10px; padding:18px 20px; box-shadow:var(--shadow-sm); display:flex; flex-direction:column; gap:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:16px;">⚠️</span>
-                <span class="font-bold text-sm" style="color:var(--c-danger);">Team Mates with No Logged Work</span>
-                <span class="badge badge-danger" style="font-size:10px; font-weight:700;">{zeroWorklogTeamMates.length} Members</span>
-              </div>
-              <span class="text-xs text-muted">0.0 hrs logged within snapshot window</span>
-            </div>
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px;">
-              {#each zeroWorklogTeamMates as m}
-                <div style="background:var(--c-bg); border:1px solid var(--c-border); border-radius:8px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
-                  <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                    <span style="width:32px; height:32px; border-radius:50%; background:{avatarBg(m.name)[0]}; color:{avatarBg(m.name)[1]}; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; flex-shrink:0;">
-                      {initials(m.name)}
-                    </span>
-                    <div style="min-width:0;">
-                      <div style="font-size:12px; font-weight:700; color:var(--c-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                        {m.name}
-                      </div>
-                      <div style="font-size:10px; color:var(--c-text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                        {#if m.username}
-                          <span style="color:var(--c-primary); font-weight:600;">@{m.username}</span>
-                        {:else if m.email}
-                          <span>{m.email}</span>
-                        {:else}
-                          <span>Team Mate</span>
-                        {/if}
-                        {#if m.role}
-                          <span> • {m.role}</span>
-                        {/if}
-                      </div>
-                    </div>
-                  </div>
-                  <span class="badge badge-danger" style="font-size:10px; font-weight:700; flex-shrink:0;">0.0 hrs</span>
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        <!-- Info Insights card below or adjacent -->
-          <div style="background:var(--c-surface); border-radius:10px; padding:20px; border:1px solid var(--c-border); box-shadow:var(--shadow-sm); display:flex; flex-direction:column; gap:12px;">
-            <h3 class="font-semibold text-sm" style="display:flex; align-items:center; gap:6px;">
-              <span>ℹ️</span> Snapshot Insights
-            </h3>
-            <p class="text-xs text-muted" style="line-height:1.6; margin:0;">
-              This analysis is generated dynamically by querying Jira Cloud. Sprints metrics include issues matching JQL that were set to a completed state category during the snapshot dates.
-            </p>
-            <p class="text-xs text-muted" style="line-height:1.6; margin:0;">
-              The leaderboard highlights time logs created <strong>strictly within the start/end dates</strong> of the snapshot on the retrieved issues.
-            </p>
-            <div style="border-top:1px solid var(--c-border); padding-top:12px; font-size:11px; display:flex; flex-direction:column; gap:8px;">
-              <div class="flex justify-between">
-                <span class="text-muted">Closed Issues count:</span>
-                <span class="font-semibold">{snapshot.data.issues?.length || 0}</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-muted">Total story points delivered:</span>
-                <span class="font-semibold text-success">{snapshot.data.totals.total_story_points}</span>
-              </div>
-            </div>
-          </div>
-
-          
-      {:else if activeTab === 'issues'}
-<!-- Issue List Table Card -->
-      <div class="card">
-        <div class="card-header" style="padding:16px 20px; display:flex; flex-direction:column; gap:12px; align-items:stretch;">
-          <div class="flex justify-between items-center" style="flex-wrap:wrap; gap:12px;">
-            <h3 class="font-semibold text-sm" style="margin:0; display:flex; align-items:center; gap:8px;">
-              <span>📋</span> Issues in Snapshot ({snapshot.data.issues?.length || 0})
-            </h3>
-            <div class="flex items-center gap-2" style="flex-wrap:wrap;">
-              <div style="display:inline-flex; background:var(--c-surface-2); border-radius:6px; padding:2px; border:1px solid var(--c-border-2);">
-                <button
-                  type="button"
-                  style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:4px; border:none; cursor:pointer; background:{issueClassificationFilter === 'all' ? 'var(--c-surface)' : 'transparent'}; color:{issueClassificationFilter === 'all' ? 'var(--c-text)' : 'var(--c-text-3)'}; box-shadow:{issueClassificationFilter === 'all' ? 'var(--shadow-sm)' : 'none'};"
-                  onclick={() => issueClassificationFilter = 'all'}
-                >
-                  All ({snapshot.data.issues?.length || 0})
-                </button>
-                <button
-                  type="button"
-                  style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:4px; border:none; cursor:pointer; background:{issueClassificationFilter === 'planned' ? 'var(--c-surface)' : 'transparent'}; color:{issueClassificationFilter === 'planned' ? 'var(--c-primary)' : 'var(--c-text-3)'}; box-shadow:{issueClassificationFilter === 'planned' ? 'var(--shadow-sm)' : 'none'};"
-                  onclick={() => issueClassificationFilter = 'planned'}
-                >
-                  📋 Planned
-                </button>
-                <button
-                  type="button"
-                  style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:4px; border:none; cursor:pointer; background:{issueClassificationFilter === 'unplanned' ? 'var(--c-surface)' : 'transparent'}; color:{issueClassificationFilter === 'unplanned' ? '#f59f00' : 'var(--c-text-3)'}; box-shadow:{issueClassificationFilter === 'unplanned' ? 'var(--shadow-sm)' : 'none'};"
-                  onclick={() => issueClassificationFilter = 'unplanned'}
-                >
-                  ⚡ Unplanned
-                </button>
-              </div>
-              <span class="badge badge-primary">{filteredIssues.length} shown</span>
-            </div>
-          </div>
-          <div style="position:relative; width:100%;">
-            <span style="position:absolute; left:12px; top:50%; transform:translateY(-50%); font-size:14px; color:var(--c-text-3);">🔍</span>
-            <input
-              type="text"
-              class="input"
-              placeholder="Search by key, summary, or status..."
-              bind:value={issueSearchQuery}
-              style="padding-left:36px; background:var(--c-bg);"
-            />
-            {#if issueSearchQuery}
-              <button
-                onclick={() => issueSearchQuery = ''}
-                style="position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; font-size:12px; color:var(--c-text-3); cursor:pointer;"
-              >
-                ✕
+          <div class="toolbar">
+            <div class="grow"><SearchInput bind:value={leaderboardSearchQuery} placeholder="Search people" /></div>
+            {#if team?.is_admin && unaddedLeaderboardContributors.length > 0}
+              <button type="button" class="btn btn-secondary" style="height:36px;" onclick={addAllLeaderboardContributors} disabled={bulkAddingAll}>
+                <Icon name="plus" size={14} /> {bulkAddingAll ? 'Adding…' : `Add ${unaddedLeaderboardContributors.length} to team`}
               </button>
             {/if}
           </div>
-        </div>
-        
-        <div class="card-body" style="padding:0;">
-          {#if !snapshot.data.issues || snapshot.data.issues.length === 0}
-            <p class="text-xs text-muted" style="padding:30px 0; text-align:center;">No closed issues found in this range.</p>
-          {:else if filteredIssues.length === 0}
-            <p class="text-xs text-muted" style="padding:30px 0; text-align:center;">No issues match your search / filter.</p>
+
+          {#if !snapshot.data.leaderboard || snapshot.data.leaderboard.length === 0}
+            <div class="empty-state">No work logged in this period.</div>
+          {:else if filteredLeaderboard.length === 0}
+            <div class="empty-state">Nobody matches these filters.</div>
           {:else}
-            <div style="max-height:400px; overflow-y:auto;">
-              <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12px;">
+            {#each filteredLeaderboard as entry (entry.author_name)}
+              {@const isExpanded = !!expandedDevelopers[entry.author_name]}
+              {@const uDelta = userDeltaMap[entry.author_name]}
+              {@const mate = findTeamMate(entry)}
+              <div class="person-row">
+                <div class="person-head">
+                  <button class="person-toggle num" aria-expanded={isExpanded} onclick={() => (expandedDevelopers[entry.author_name] = !isExpanded)}>
+                    <Avatar name={entry.author_name} />
+                    <span class="grow">
+                      <span class="flex items-center justify-between wrap" style="gap:0 12px;">
+                        <span class="flex items-center wrap" style="gap:0 10px;">
+                          <span class="font-medium">{entry.author_name}</span>
+                          {#if mate?.username}<span class="text-xs text-faint">@{mate.username}</span>{/if}
+                          {#if entry.unplanned_hours}<span class="text-xs text-warning">{entry.unplanned_hours} h unplanned ({entry.unplanned_pct ?? 0}%)</span>{/if}
+                        </span>
+                        <span>
+                          {#if uDelta && uDelta.hours_delta !== 0}
+                            <span class="text-xs {deltaClass(uDelta.hours_delta)}" title="Change in the last refresh">{signed(uDelta.hours_delta)}</span>
+                          {/if}
+                          <span class="font-semibold" style="margin-left:6px;">{entry.hours_logged.toFixed(1)} h</span>
+                          <span class="pct">{entry.percentage.toFixed(0)}%</span>
+                        </span>
+                      </span>
+                      <span class="meter" style="height:4px; margin-top:6px;">
+                        <span class:unplanned={activityFilter === 'unplanned'} style="width:{entry.percentage}%;"></span>
+                      </span>
+                    </span>
+                    <span class="chevron" class:open={isExpanded}><Icon name="chevron-right" /></span>
+                  </button>
+                  {#if !mate && team?.is_admin}
+                    <button type="button" class="btn btn-secondary btn-xs" onclick={() => addContributorToTeam(entry)} disabled={addingMateName === entry.author_name} aria-label="Add {entry.author_name} to team">
+                      {addingMateName === entry.author_name ? 'Adding…' : 'Add to team'}
+                    </button>
+                  {/if}
+                </div>
+
+                {#if isExpanded}
+                  <div class="person-detail">
+                    {#if uDelta && uDelta.hours_delta !== 0}
+                      <p class="text-xs text-muted num" style="padding:0 20px 8px;">
+                        Last refresh: {uDelta.prev_hours_logged.toFixed(1)} → {uDelta.new_hours_logged.toFixed(1)} h
+                      </p>
+                    {/if}
+                    {#if !entry.worklogs || entry.worklogs.length === 0}
+                      <p class="text-sm text-muted" style="padding:0 20px;">No issue-level worklogs here. Refresh the snapshot to fetch them from Jira.</p>
+                    {:else}
+                      <div class="table-wrap">
+                        <table class="table">
+                          <thead><tr><th>Issue</th><th style="width:100%;">Summary</th><th>Type</th><th class="right">Hours</th></tr></thead>
+                          <tbody>
+                            {#each entry.worklogs as wl}
+                              {@const unplanned = !!issueMap[wl.issue_key]?.is_unplanned}
+                              <tr>
+                                <td>{@render issueKey(wl.issue_key)}</td>
+                                <td>{wl.issue_summary || '—'}</td>
+                                <td class="nowrap {unplanned ? 'text-warning' : 'text-muted'}">{unplanned ? 'Unplanned' : 'Planned'}</td>
+                                <td class="right font-medium">{wl.hours_logged.toFixed(1)}</td>
+                              </tr>
+                            {/each}
+                          </tbody>
+                        </table>
+                      </div>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        </section>
+
+        <p class="help" style="max-width:80ch;">
+          Data comes from Jira. Points count issues that match the team's JQL and reached a done status between the snapshot dates.
+          Hours count time logged between those dates, unless you include all worklogs.
+        </p>
+      {:else if activeTab === 'issues'}
+        <section class="card clip">
+          <div class="toolbar">
+            <div class="grow"><SearchInput bind:value={issueSearchQuery} placeholder="Search by key, summary or status" /></div>
+            <div class="segmented">
+              {#each [['all', 'All'], ['planned', 'Planned'], ['unplanned', 'Unplanned']] as [value, label]}
+                <button type="button" class:active={issueClassificationFilter === value} aria-pressed={issueClassificationFilter === value} onclick={() => (issueClassificationFilter = value as typeof issueClassificationFilter)}>{label}</button>
+              {/each}
+            </div>
+            <span class="text-sm text-faint num">{filteredIssues.length} shown</span>
+          </div>
+
+          {#if !snapshot.data.issues || snapshot.data.issues.length === 0}
+            <div class="empty-state">No issues found in this period.</div>
+          {:else if filteredIssues.length === 0}
+            <div class="empty-state">No issues match these filters.</div>
+          {:else}
+            <div class="table-wrap" style="max-height:70vh; overflow-y:auto;">
+              <table class="table sticky">
                 <thead>
-                  <tr style="border-bottom:1px solid var(--c-border); background:var(--c-bg); color:var(--c-text-3); position:sticky; top:0; z-index:1;">
-                    <th style="padding:12px 16px; font-weight:600;">Key</th>
-                    <th style="padding:12px 16px; font-weight:600;">Summary</th>
-                    <th style="padding:12px 16px; font-weight:600; width:130px;">Classification</th>
-                    <th style="padding:12px 16px; font-weight:600;">Status</th>
-                    <th style="padding:12px 16px; font-weight:600; text-align:right;">Story Points</th>
-                    <th style="padding:12px 16px; font-weight:600; text-align:right;">Logged Hours</th>
-                    <th style="padding:12px 16px; font-weight:600;">Demo</th>
+                  <tr>
+                    <th>Key</th>
+                    <th style="width:100%;">Summary</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th class="right">Points</th>
+                    <th class="right">Hours</th>
+                    <th>Demo</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {#each filteredIssues as issue}
-                    <tr style="border-bottom:1px solid var(--c-border); background:var(--c-surface);">
-                      <td style="padding:12px 16px; font-weight:600; white-space:nowrap;">
-                        {#if team?.jira_url}
-                          <a href="{team.jira_url}/browse/{issue.key}" target="_blank" class="text-primary" style="text-decoration:none;">{issue.key}</a>
-                        {:else}
-                          {issue.key}
-                        {/if}
-                      </td>
-                      <td style="padding:12px 16px; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title={issue.summary}>{issue.summary}</td>
-                      <td style="padding:12px 16px; white-space:nowrap;">
-                        {#if team?.is_admin}
-                          <button 
-                            type="button"
-                            class="badge {issue.is_unplanned ? 'badge-warning' : 'badge-default'}" 
-                            style="cursor:pointer; border:1px solid var(--c-border); font-size:11px; padding:3px 8px; font-weight:600; display:inline-flex; align-items:center; gap:4px; transition:all 150ms ease; background:{issue.is_unplanned ? 'rgba(245, 159, 0, 0.15)' : 'var(--c-surface-2)'}; color:{issue.is_unplanned ? '#f59f00' : 'var(--c-text)'};"
-                            onclick={() => toggleIssuePlanned(issue.key, !!issue.is_unplanned)}
-                            disabled={togglingIssueKey === issue.key}
-                            title="Click to toggle between Planned and Unplanned"
-                          >
-                            {#if togglingIssueKey === issue.key}
-                              <span class="spinner" style="width:10px; height:10px;"></span>
-                            {:else if issue.is_unplanned}
-                              <span>⚡ Unplanned</span>
-                            {:else}
-                              <span>📋 Planned</span>
-                            {/if}
-                          </button>
-                        {:else}
-                          <span 
-                            class="badge {issue.is_unplanned ? 'badge-warning' : 'badge-default'}" 
-                            style="font-size:11px; padding:3px 8px; background:{issue.is_unplanned ? 'rgba(245, 159, 0, 0.15)' : 'var(--c-surface-2)'}; color:{issue.is_unplanned ? '#f59f00' : 'var(--c-text)'};"
-                          >
-                            {issue.is_unplanned ? '⚡ Unplanned' : '📋 Planned'}
-                          </span>
-                        {/if}
-                      </td>
-                      <td style="padding:12px 16px; white-space:nowrap;">
-                        <span class="badge badge-default" style="font-size:10px; padding:2px 6px;">{issue.status}</span>
-                      </td>
-                      <td style="padding:12px 16px; text-align:right; font-weight:500;">{issue.story_points > 0 ? issue.story_points : '—'}</td>
-                      <td style="padding:12px 16px; text-align:right; font-weight:500; color:{issue.is_unplanned ? '#f59f00' : 'var(--c-primary)'};">
-                        {(showAllWorklogs && issue.time_spent_hours_all !== undefined ? issue.time_spent_hours_all : issue.time_spent_hours).toFixed(1)} hrs
-                      </td>
-                      <td style="padding:12px 16px; white-space:nowrap;">
+                  {#each filteredIssues as issue (issue.key)}
+                    <tr>
+                      <td>{@render issueKey(issue.key)}</td>
+                      <td style="min-width:220px;">{issue.summary}</td>
+                      <td>
                         {#if team?.is_admin}
                           <button
                             type="button"
-                            class="btn btn-sm {demoKeys.has(issue.key) ? 'btn-primary' : 'btn-secondary'}"
+                            class="badge toggle {issue.is_unplanned ? 'badge-warning' : ''}"
+                            onclick={() => toggleIssuePlanned(issue.key, !!issue.is_unplanned)}
+                            disabled={togglingIssueKey === issue.key}
+                            title="Mark as {issue.is_unplanned ? 'planned' : 'unplanned'}"
+                          >{issue.is_unplanned ? 'Unplanned' : 'Planned'}</button>
+                        {:else}
+                          <span class="badge {issue.is_unplanned ? 'badge-warning' : ''}">{issue.is_unplanned ? 'Unplanned' : 'Planned'}</span>
+                        {/if}
+                      </td>
+                      <td class="nowrap text-muted">{issue.status}</td>
+                      <td class="right">{issue.story_points > 0 ? issue.story_points : '—'}</td>
+                      <td class="right font-medium">
+                        {(showAllWorklogs && issue.time_spent_hours_all !== undefined ? issue.time_spent_hours_all : issue.time_spent_hours).toFixed(1)}
+                      </td>
+                      <td>
+                        {#if team?.is_admin}
+                          <button
+                            type="button"
+                            class="btn btn-xs {demoKeys.has(issue.key) ? 'btn-primary' : 'btn-secondary'}"
                             aria-pressed={demoKeys.has(issue.key)}
                             onclick={() => toggleDemo(issue.key)}
                             disabled={togglingDemoKey === issue.key}
-                          >
-                            {demoKeys.has(issue.key) ? '✓ Demo' : '+ Demo'}
-                          </button>
+                          ><Icon name={demoKeys.has(issue.key) ? 'check' : 'plus'} size={12} /> Demo</button>
                         {:else if demoKeys.has(issue.key)}
-                          <span class="badge badge-primary">🎬 Demo</span>
+                          <span class="badge badge-primary">Demo</span>
                         {/if}
                       </td>
                     </tr>
@@ -1650,8 +1208,7 @@
               </table>
             </div>
           {/if}
-        </div>
-      </div>
+        </section>
       {:else if activeTab === 'demos'}
         <SnapshotDemos
           {teamID}
@@ -1663,842 +1220,373 @@
           onremove={toggleDemo}
         />
       {:else if activeTab === 'history'}
-        {@const latestH = historyDesc[0] ?? null}
-        {@const latestSpDiff = latestH ? (latestH.new_story_points - latestH.prev_story_points) : 0}
-        {@const latestHoursDiff = latestH ? (latestH.new_hours_logged - latestH.prev_hours_logged) : 0}
-        {@const latestIssuesDiff = latestH ? (latestH.new_issues_count - latestH.prev_issues_count) : 0}
-        {@const latestWlDiff = latestH ? (latestH.new_worklogs_count - latestH.prev_worklogs_count) : 0}
-        {@const chartPts = historyChart.pts}
-        {@const chartMaxTotal = historyChart.maxTotal}
-        {@const chartMaxDelta = historyChart.maxDelta}
-        {@const selSpDiff = selectedHistory ? (selectedHistory.new_story_points - selectedHistory.prev_story_points) : 0}
-        {@const selHoursDiff = selectedHistory ? (selectedHistory.new_hours_logged - selectedHistory.prev_hours_logged) : 0}
-        {@const selIssuesDiff = selectedHistory ? (selectedHistory.new_issues_count - selectedHistory.prev_issues_count) : 0}
-        {@const selWlDiff = selectedHistory ? (selectedHistory.new_worklogs_count - selectedHistory.prev_worklogs_count) : 0}
-        {@const selMaxDelta = Math.max(0.1, ...selectedDeltas.map(d => Math.abs(d.hours_delta)))}
-        <div class="history-layout">
-          <!-- LEFT COLUMN -->
-          <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
-            <!-- Chart + summary card -->
-            <div style="background:#fff; border:1px solid var(--c-border); border-radius:12px; padding:18px 20px 16px 20px; box-shadow:var(--shadow-sm);">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-                <div>
-                  <h3 style="margin:0; font-size:15px; font-weight:700; color:#11142b;">Hours logged per refresh</h3>
-                  <p style="margin:3px 0 0 0; font-size:12px; color:var(--c-text-3);">Total hours logged (cumulative) and hours added in each refresh (delta).</p>
+        {#if historyDesc.length === 0}
+          <div class="card empty-state">No refreshes yet. Each one will show here with what changed.</div>
+        {:else}
+          <div class="history-layout">
+            <div class="stack" style="min-width:0; gap:20px;">
+              <section class="card card-body">
+                <div class="flex justify-between items-center wrap gap-3">
+                  <h2 class="section-title">Hours at each refresh</h2>
+                  <div class="flex gap-4 text-xs text-muted">
+                    <span class="flex items-center gap-2"><span style="width:14px; height:2px; background:var(--c-primary);"></span> Total</span>
+                    <span class="flex items-center gap-2"><span style="width:10px; height:10px; border-radius:2px; background:var(--c-bar);"></span> Added</span>
+                  </div>
                 </div>
-                <div style="display:flex; align-items:center; gap:16px; font-size:11px; color:var(--c-text-2); padding-top:4px;">
-                  <span style="display:inline-flex; align-items:center; gap:6px;">
-                    <svg width="28" height="8"><line x1="2" y1="4" x2="20" y2="4" stroke="#2f6bff" stroke-width="2"/><circle cx="6" cy="4" r="3" fill="#2f6bff"/><circle cx="16" cy="4" r="3" fill="#2f6bff"/></svg>
-                    Total hours (cumulative)
-                  </span>
-                  <span style="display:inline-flex; align-items:center; gap:6px;">
-                    <span style="width:14px; height:12px; border-radius:2px; background:#bfdbfe; display:inline-block;"></span>
-                    Hours added (this refresh)
-                  </span>
-                </div>
-              </div>
+                <svg class="chart" viewBox="0 0 {historyChart.W} {historyChart.H}" role="img" aria-label="Total hours logged and hours added at each refresh">
+                  {#each historyChart.grid as g}
+                    <line x1={historyChart.L} y1={g.y} x2={historyChart.W - historyChart.R} y2={g.y} stroke="var(--c-border)" />
+                    <text x={historyChart.L - 8} y={g.y + 4} text-anchor="end" fill="var(--c-text-3)">{g.left}</text>
+                  {/each}
+                  {#each historyChart.pts as p}
+                    {#if p.delta > 0.001}
+                      <rect x={p.x - 16} y={p.barY} width="32" height={Math.max(2, p.barH)} rx="2" fill="var(--c-bar)" />
+                    {/if}
+                  {/each}
+                  <polyline points={historyChart.linePoints} fill="none" stroke="var(--c-primary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+                  {#each historyChart.pts as p}
+                    <circle cx={p.x} cy={p.y} r="4" fill="var(--c-primary)" stroke="var(--c-surface)" stroke-width="2"><title>{p.full}: {p.total.toFixed(1)} h</title></circle>
+                    <text x={p.x} y={p.y - 11} text-anchor="middle" font-weight="600" fill="var(--c-text)">{p.total.toFixed(1)}</text>
+                    <text x={p.x} y={historyChart.T + historyChart.PH + 19} text-anchor="middle" fill="var(--c-text-3)">{p.label}</text>
+                    <text x={p.x} y={historyChart.T + historyChart.PH + 35} text-anchor="middle" fill="var(--c-text-2)">{signed(p.delta)}</text>
+                  {/each}
+                </svg>
+              </section>
 
-              {#if chartPts.length === 0}
-                <p class="text-xs text-muted" style="text-align:center; padding:30px 0;">No refreshes recorded yet.</p>
-              {:else}
-                <div style="position:relative; margin-top:8px;">
-                  <span style="position:absolute; left:0; top:0; font-size:11px; color:var(--c-text-3);">Total hours</span>
-                  <span style="position:absolute; right:0; top:0; font-size:11px; color:var(--c-text-3);">Hours added</span>
-                  <svg viewBox="0 0 {historyChart.W} {historyChart.H}" style="width:100%; height:auto; display:block; margin-top:18px;" role="img" aria-label="Hours logged per refresh chart">
-                    <!-- gridlines -->
-                    {#each historyChart.grid as g}
-                      <line x1={historyChart.L} y1={g.y} x2={historyChart.W - historyChart.R} y2={g.y} stroke="#eef0f6" stroke-width="1" />
-                      <text x={historyChart.L - 6} y={g.y + 4} text-anchor="end" font-size="10" fill="#9ca3af">{g.left}</text>
-                      <text x={historyChart.W - historyChart.R + 6} y={g.y + 4} text-anchor="start" font-size="10" fill="#9ca3af">{g.right}</text>
-                    {/each}
-                    <!-- bars (deltas) -->
-                    {#each chartPts as p}
-                      {#if p.delta > 0.001}
-                        <rect x={p.x - 22} y={p.barY} width="44" height={Math.max(2, p.barH)} rx="3" fill="#bfdbfe" opacity="0.95" />
-                        <text x={p.x} y={p.barY + 16} text-anchor="middle" font-size="11" font-weight="600" fill="#2563eb">{p.delta.toFixed(1)}</text>
-                      {/if}
-                    {/each}
-                    <!-- cumulative line -->
-                    <polyline
-                      points={historyChart.linePoints}
-                      fill="none" stroke="#2f6bff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
-                    />
-                    {#each chartPts as p}
-                      <text x={p.x} y={p.y - 10} text-anchor="middle" font-size="11" font-weight="600" fill="#2f6bff">{p.total.toFixed(1)}</text>
-                      <circle cx={p.x} cy={p.y} r="5" fill="#2f6bff" stroke="#fff" stroke-width="2" />
-                    {/each}
-                    <!-- x labels -->
-                    {#each chartPts as p}
-                      <text x={p.x} y={historyChart.T + historyChart.PH + 20} text-anchor="middle" font-size="11" fill="#9ca3af">{p.label}</text>
-                    {/each}
-                  </svg>
-                </div>
-              {/if}
-
-              <!-- 4 summary tiles (latest refresh) -->
-              {#if latestH}
-                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:14px;">
-                  <div style="border:1px solid var(--c-border); border-radius:10px; padding:12px 14px; background:#fff;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="width:32px; height:32px; border-radius:50%; background:#f1f0ff; display:inline-flex; align-items:center; justify-content:center; font-size:16px;">📦</span>
-                      <span style="font-size:12px; color:var(--c-text-2);">Story points</span>
-                    </div>
-                    <div style="font-size:24px; font-weight:800; margin-top:6px; color:#11142b;">{latestH.new_story_points}</div>
-                    <div style="font-size:11px; color:var(--c-success); font-weight:600; margin-top:2px;">↑ +{latestSpDiff.toFixed(0)} since last refresh</div>
-                  </div>
-                  <div style="border:1px solid var(--c-border); border-radius:10px; padding:12px 14px; background:#fff;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="width:32px; height:32px; border-radius:50%; background:#e8f3ff; display:inline-flex; align-items:center; justify-content:center; font-size:16px;">🕐</span>
-                      <span style="font-size:12px; color:var(--c-text-2);">Hours logged</span>
-                    </div>
-                    <div style="font-size:24px; font-weight:800; margin-top:6px; color:#11142b;">{latestH.new_hours_logged.toFixed(1)}h</div>
-                    <div style="font-size:11px; color:var(--c-success); font-weight:600; margin-top:2px;">↑ +{latestHoursDiff.toFixed(1)}h since last refresh</div>
-                  </div>
-                  <div style="border:1px solid var(--c-border); border-radius:10px; padding:12px 14px; background:#fff;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="width:32px; height:32px; border-radius:50%; background:#e9f9ef; display:inline-flex; align-items:center; justify-content:center; font-size:16px; color:#16a34a;">✓</span>
-                      <span style="font-size:12px; color:var(--c-text-2);">Issues closed</span>
-                    </div>
-                    <div style="font-size:24px; font-weight:800; margin-top:6px; color:#11142b;">{latestH.new_issues_count}</div>
-                    <div style="font-size:11px; color:var(--c-success); font-weight:600; margin-top:2px;">↑ +{latestIssuesDiff} since last refresh</div>
-                  </div>
-                  <div style="border:1px solid var(--c-border); border-radius:10px; padding:12px 14px; background:#fff;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="width:32px; height:32px; border-radius:50%; background:#fff6e8; display:inline-flex; align-items:center; justify-content:center; font-size:16px;">📄</span>
-                      <span style="font-size:12px; color:var(--c-text-2);">Worklogs</span>
-                    </div>
-                    <div style="font-size:24px; font-weight:800; margin-top:6px; color:#11142b;">{latestH.new_worklogs_count}</div>
-                    <div style="font-size:11px; color:var(--c-success); font-weight:600; margin-top:2px;">↑ +{latestWlDiff} since last refresh</div>
-                  </div>
-                </div>
-              {/if}
-            </div>
-
-            <!-- Refresh history table -->
-            <div style="background:#fff; border:1px solid var(--c-border); border-radius:12px; box-shadow:var(--shadow-sm); overflow:hidden;">
-              <div style="padding:16px 20px 4px 20px;">
-                <h3 style="margin:0; font-size:15px; font-weight:700; color:#11142b;">Refresh history</h3>
-                <p style="margin:3px 0 0 0; font-size:12px; color:var(--c-text-3);">All snapshot refreshes for this sprint</p>
-              </div>
-              {#if historyDesc.length === 0}
-                <p class="text-xs text-muted" style="text-align:center; padding:24px 0;">No refreshes recorded yet.</p>
-              {:else}
-                <div style="overflow-x:auto; margin-top:8px;">
-                  <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:720px;">
+              <section class="card clip">
+                <div class="card-header"><h2>Refreshes</h2></div>
+                <div class="table-wrap">
+                  <table class="table">
                     <thead>
-                      <tr style="color:var(--c-text-3); font-size:11px; font-weight:500; text-align:left;">
-                        <th style="padding:8px 12px 8px 20px; font-weight:500;">Date & time</th>
-                        <th style="padding:8px 12px; font-weight:500;">Total hours<br/>(cumulative)</th>
-                        <th style="padding:8px 12px; font-weight:500;">Hours added<br/>(delta)</th>
-                        <th style="padding:8px 12px; font-weight:500;">Story points</th>
-                        <th style="padding:8px 12px; font-weight:500;">Issues closed</th>
-                        <th style="padding:8px 12px; font-weight:500;">Worklogs</th>
-                        <th style="padding:8px 12px; font-weight:500;">Contributors</th>
-                        <th style="padding:8px 20px 8px 12px; font-weight:500; text-align:right;">Actions</th>
-                      </tr>
+                      <tr><th>When</th><th class="right">Hours</th><th class="right">Points</th><th class="right">Issues</th><th class="right">Worklogs</th><th>People</th></tr>
                     </thead>
                     <tbody>
-                      {#each historyDesc as log}
-                        {@const spD = log.new_story_points - log.prev_story_points}
-                        {@const hD = log.new_hours_logged - log.prev_hours_logged}
-                        {@const wlD = log.new_worklogs_count - log.prev_worklogs_count}
-                        {@const isD = log.new_issues_count - log.prev_issues_count}
+                      {#each historyDesc as log (log.id)}
                         {@const deltas = ((showAllWorklogs && log.user_deltas_all) ? log.user_deltas_all : log.user_deltas) || []}
-                        {@const changed = deltas.filter(d => d.hours_delta !== 0)}
-                        {@const avatarList = [...deltas].sort((a,b) => b.hours_delta - a.hours_delta).slice(0, 4)}
-                        {@const overflow = Math.max(0, deltas.length - 4)}
-                        {@const isSel = selectedHistory?.id === log.id}
-                        <tr
-                          onclick={() => selectedHistoryId = log.id}
-                          style="border-top:1px solid var(--c-border); cursor:pointer; background:{isSel ? '#eef4ff' : '#fff'}; box-shadow:{isSel ? 'inset 3px 0 0 #2f6bff' : 'none'};"
-                        >
-                          <td style="padding:12px 12px 12px 20px; font-weight:700; white-space:nowrap; color:#11142b;">{formatHistoryDateTime(log.refreshed_at)}</td>
-                          <td style="padding:12px; font-weight:500; white-space:nowrap;">{log.new_hours_logged.toFixed(1)}h</td>
-                          <td style="padding:12px; font-weight:700; color:var(--c-success); white-space:nowrap;">+{hD.toFixed(1)}h</td>
-                          <td style="padding:12px; white-space:nowrap;">{log.new_story_points} <span style="color:var(--c-success); font-weight:700; margin-left:4px;">+{spD.toFixed(0)}</span></td>
-                          <td style="padding:12px; white-space:nowrap;">{log.new_issues_count} <span style="color:var(--c-success); font-weight:700; margin-left:4px;">+{isD}</span></td>
-                          <td style="padding:12px; white-space:nowrap;">{log.new_worklogs_count} <span style="color:var(--c-success); font-weight:700; margin-left:4px;">+{wlD}</span></td>
-                          <td style="padding:12px; white-space:nowrap;">
-                            {#if deltas.length === 0}
-                              <span class="text-muted" style="font-size:11px;">—</span>
-                            {:else}
-                              <span style="display:inline-flex; align-items:center;">
-                                {#each avatarList as d, ai}
-                                  {@const av = avatarBg(d.author_name)}
-                                  <span title={d.author_name} style="width:24px; height:24px; border-radius:50%; background:{av[0]}; color:{av[1]}; font-size:9px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:2px solid #fff; margin-left:{ai === 0 ? '0' : '-8px'};">{initials(d.author_name)}</span>
-                                {/each}
-                                {#if overflow > 0}
-                                  <span style="width:24px; height:24px; border-radius:50%; background:var(--c-surface-2); color:var(--c-text-2); font-size:9px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:2px solid #fff; margin-left:-8px;">+{overflow}</span>
-                                {/if}
-                              </span>
-                            {/if}
+                        {@const people = [...deltas].sort((x, y) => y.hours_delta - x.hours_delta)}
+                        <tr class="pick" class:selected={selectedHistory?.id === log.id} onclick={() => (selectedHistoryId = log.id)}>
+                          <td><button type="button" class="plain font-medium nowrap" aria-pressed={selectedHistory?.id === log.id}>{formatHistoryDateTime(log.refreshed_at)}</button></td>
+                          {@render change(log.new_hours_logged.toFixed(1), log.new_hours_logged - log.prev_hours_logged, 1)}
+                          {@render change(log.new_story_points, log.new_story_points - log.prev_story_points, 0)}
+                          {@render change(log.new_issues_count, log.new_issues_count - log.prev_issues_count, 0)}
+                          {@render change(log.new_worklogs_count, log.new_worklogs_count - log.prev_worklogs_count, 0)}
+                          <td>
+                            <span class="avatars">
+                              {#each people.slice(0, 4) as d}<Avatar name={d.author_name} small />{/each}
+                              {#if people.length > 4}<span class="text-xs text-faint" style="margin-left:3px;">+{people.length - 4}</span>{/if}
+                              {#if people.length === 0}<span class="text-faint">—</span>{/if}
+                            </span>
                           </td>
-                          <td style="padding:12px 20px 12px 12px; text-align:right; color:var(--c-text-2);">›</td>
                         </tr>
                       {/each}
                     </tbody>
                   </table>
                 </div>
-              {/if}
+              </section>
             </div>
-          </div>
 
-          <!-- RIGHT DETAIL PANEL -->
-          <div style="min-width:0;">
-            {#if selectedHistory}
-              {@const prevLabel = selectedHistoryPrev ? formatHistoryDateTime(selectedHistoryPrev.refreshed_at) : null}
-              <div style="background:#fff; border:1px solid var(--c-border); border-radius:12px; padding:18px 18px 16px 18px; box-shadow:var(--shadow-sm); position:sticky; top:72px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <aside class="card detail">
+              {#if selectedHistory}
+                <div>
+                  <h2 class="section-title">{formatHistoryDateTime(selectedHistory.refreshed_at)}</h2>
+                  <p class="help">{selectedHistoryPrev ? `Compared with ${formatHistoryDateTime(selectedHistoryPrev.refreshed_at)}` : 'First refresh'}</p>
+                </div>
+
+                <dl class="num">
+                  {#each [
+                    ['Hours', selectedHistory.new_hours_logged - selectedHistory.prev_hours_logged, 1],
+                    ['Points', selectedHistory.new_story_points - selectedHistory.prev_story_points, 0],
+                    ['Issues', selectedHistory.new_issues_count - selectedHistory.prev_issues_count, 0],
+                    ['Worklogs', selectedHistory.new_worklogs_count - selectedHistory.prev_worklogs_count, 0]
+                  ] as [label, diff, digits]}
+                    <div><dt>{label}</dt><dd class={deltaClass(diff as number)}>{signed(diff as number, digits as number)}</dd></div>
+                  {/each}
+                </dl>
+
+                <div>
+                  <h3>Changes by person</h3>
+                  {#each selectedDeltas as d}
+                    <div class="change num">
+                      <Avatar name={d.author_name} small />
+                      <span class="grow truncate">{d.author_name}</span>
+                      <span class="text-xs text-faint">{d.prev_hours_logged.toFixed(1)} → {d.new_hours_logged.toFixed(1)}</span>
+                      <span class="font-medium {deltaClass(d.hours_delta)}" style="min-width:42px; text-align:right;">{signed(d.hours_delta)}</span>
+                    </div>
+                  {:else}
+                    <p class="text-sm text-muted">Nobody's hours changed.</p>
+                  {/each}
+                  <button class="btn btn-secondary btn-sm w-full" style="margin-top:12px;" onclick={() => openRefreshBreakdown(selectedHistory.id)}>See changes by ticket</button>
+                </div>
+
+                {#if selectedHistory.zero_log_members && selectedHistory.zero_log_members.length > 0}
                   <div>
-                    <div style="font-size:16px; font-weight:800; color:#11142b;">{formatHistoryDateTime(selectedHistory.refreshed_at)}</div>
-                    <div style="font-size:12px; color:var(--c-text-3); margin-top:2px;">Compared to {prevLabel ?? formatHistoryDateTime(historyAsc[0]?.refreshed_at ?? selectedHistory.refreshed_at)}</div>
+                    <h3>No hours logged</h3>
+                    {@render zeroMembers(selectedHistory.zero_log_members)}
                   </div>
-                  <button onclick={() => selectedHistoryId = ''} aria-label="Clear selection" style="background:none; border:none; font-size:16px; color:var(--c-text-3); cursor:pointer; padding:2px 6px;">✕</button>
-                </div>
-
-                <div style="border-top:1px solid var(--c-border); margin-top:12px; padding-top:14px;">
-                  <div style="font-size:13px; font-weight:700; color:#11142b; margin-bottom:10px;">Change summary</div>
-                  <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
-                    <div style="border:1px solid var(--c-border); border-radius:8px; padding:10px 8px; text-align:left;">
-                      <div style="font-size:16px; color:#8b5cf6;">⬢</div>
-                      <div style="font-size:15px; font-weight:800; margin-top:4px;">+{selSpDiff.toFixed(0)}</div>
-                      <div style="font-size:10px; color:var(--c-text-2); line-height:1.3;">Story points</div>
-                    </div>
-                    <div style="border:1px solid var(--c-border); border-radius:8px; padding:10px 8px; text-align:left;">
-                      <div style="font-size:16px; color:#2563eb;">🕐</div>
-                      <div style="font-size:15px; font-weight:800; margin-top:4px;">+{selHoursDiff.toFixed(1)}h</div>
-                      <div style="font-size:10px; color:var(--c-text-2); line-height:1.3;">Hours logged</div>
-                    </div>
-                    <div style="border:1px solid var(--c-border); border-radius:8px; padding:10px 8px; text-align:left;">
-                      <div style="font-size:16px; color:#16a34a;">✓</div>
-                      <div style="font-size:15px; font-weight:800; margin-top:4px;">+{selIssuesDiff}</div>
-                      <div style="font-size:10px; color:var(--c-text-2); line-height:1.3;">Issues closed</div>
-                    </div>
-                    <div style="border:1px solid var(--c-border); border-radius:8px; padding:10px 8px; text-align:left;">
-                      <div style="font-size:16px; color:#f59e0b;">📄</div>
-                      <div style="font-size:15px; font-weight:800; margin-top:4px;">+{selWlDiff}</div>
-                      <div style="font-size:10px; color:var(--c-text-2); line-height:1.3;">Worklogs</div>
-                    </div>
-                  </div>
-
-                  {#if selectedDeltas.length > 0}
-                    {@const top1 = selectedDeltas[0]}
-                    {@const top2 = selectedDeltas[1]}
-                    <div style="margin-top:12px; background:#eef4ff; border:1px solid #dbe7ff; border-radius:8px; padding:10px 12px; display:flex; gap:10px; align-items:flex-start;">
-                      <span style="color:#2563eb; font-size:15px; margin-top:1px;">↗</span>
-                      <div style="font-size:12px; line-height:1.5;">
-                        <div style="font-weight:700; color:#2563eb;">{selectedDeltas.length} contributor{selectedDeltas.length === 1 ? '' : 's'} changed their hours</div>
-                        <div style="color:var(--c-text-2);">{top1.author_name}{top2 ? ` and ${top2.author_name}` : ''} had the biggest increase.</div>
-                      </div>
-                    </div>
-                  {/if}
-                </div>
-
-                <div style="margin-top:16px;">
-                  <div style="font-size:13px; font-weight:700; color:#11142b; margin-bottom:10px;">Contributor changes</div>
-                  {#if selectedDeltas.length === 0}
-                    <p class="text-xs text-muted">No contributor hour changes in this refresh.</p>
-                  {:else}
-                    <div style="display:grid; grid-template-columns:1fr auto; font-size:11px; color:var(--c-text-3); padding-bottom:6px;">
-                      <span>Contributor</span>
-                      <span style="display:flex; gap:24px;"><span>Hours (previous → current)</span><span style="min-width:48px; text-align:right;">Change</span></span>
-                    </div>
-                    <div style="display:flex; flex-direction:column; gap:12px;">
-                      {#each selectedDeltas as d}
-                        {@const av2 = avatarBg(d.author_name)}
-                        {@const w = Math.max(10, (Math.abs(d.hours_delta) / selMaxDelta) * 100)}
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-                          <span style="display:inline-flex; align-items:center; gap:8px; min-width:0;">
-                            <span style="width:28px; height:28px; border-radius:50%; background:{av2[0]}; color:{av2[1]}; font-size:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">{initials(d.author_name)}</span>
-                            <span style="font-size:12px; font-weight:500; color:#11142b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{d.author_name}</span>
-                          </span>
-                          <span style="display:flex; align-items:center; gap:12px;">
-                            <span style="min-width:150px;">
-                              <span style="font-size:12px; color:#11142b; font-weight:500;">{d.prev_hours_logged.toFixed(1)} → {d.new_hours_logged.toFixed(1)}</span>
-                              <span style="display:block; height:6px; background:#e9ebf3; border-radius:3px; margin-top:4px; overflow:hidden;">
-                                <span style="display:block; height:100%; width:{w}%; background:#2f6bff; border-radius:3px;"></span>
-                              </span>
-                            </span>
-                            <span style="font-size:12px; font-weight:700; color:var(--c-success); min-width:48px; text-align:right;">+{d.hours_delta.toFixed(1)}h</span>
-                          </span>
-                        </div>
-                      {/each}
-                    </div>
-                  {/if}
-                  <button onclick={() => openRefreshBreakdown(selectedHistory.id)} style="margin-top:16px; width:100%; background:#fff; border:1px solid var(--c-border-2); border-radius:8px; padding:9px 12px; font-size:12px; font-weight:500; color:var(--c-text); display:flex; align-items:center; justify-content:center; gap:6px;">
-                    View detailed worklogs
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                  </button>
-
-                  {#if selectedHistory.zero_log_members && selectedHistory.zero_log_members.length > 0}
-                    <div style="margin-top:16px; background:rgba(239, 68, 68, 0.04); border:1px solid rgba(239, 68, 68, 0.2); border-radius:8px; padding:12px;">
-                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <span style="font-size:12px; font-weight:700; color:var(--c-danger); display:inline-flex; align-items:center; gap:6px;">
-                          <span>⚠️</span> Team Mates with 0 Hours Logged
-                        </span>
-                        <span class="badge badge-danger" style="font-size:10px; font-weight:700;">{selectedHistory.zero_log_members.length}</span>
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:6px;">
-                        {#each selectedHistory.zero_log_members as zm}
-                          <div style="display:flex; align-items:center; justify-content:space-between; font-size:11px; background:var(--c-surface); border:1px solid var(--c-border); border-radius:6px; padding:6px 10px;">
-                            <div style="display:flex; align-items:center; gap:8px;">
-                              <span style="width:20px; height:20px; border-radius:50%; background:{avatarBg(zm.name)[0]}; color:{avatarBg(zm.name)[1]}; font-size:9px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;">
-                                {initials(zm.name)}
-                              </span>
-                              <span style="font-weight:600; color:var(--c-text);">{zm.name}</span>
-                              {#if zm.role}
-                                <span class="badge" style="font-size:9px; padding:1px 5px;">{zm.role}</span>
-                              {/if}
-                            </div>
-                            <span style="color:var(--c-danger); font-weight:700;">0.0 hrs</span>
-                          </div>
-                        {/each}
-                      </div>
-                    </div>
-                  {/if}
-                </div>
-
-                <div style="border-top:1px solid var(--c-border); margin-top:16px; padding-top:14px;">
-                  <div style="font-size:13px; font-weight:700; color:#11142b; margin-bottom:10px;">What's included</div>
-                  <div style="font-size:11px; color:var(--c-text-2); display:flex; align-items:center; gap:6px; margin-bottom:6px;"><span style="color:#2563eb;">⛛</span> JQL filter</div>
-                  <div style="position:relative; background:var(--c-bg); border:1px solid var(--c-border); border-radius:8px; padding:8px 30px 8px 10px; font-family:ui-monospace, monospace; font-size:11px; color:var(--c-text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title={team?.jira_jql || '—'}>
-                    {team?.jira_jql || '—'}
-                    <button onclick={() => copyJql(team?.jira_jql || '')} title="Copy JQL" style="position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--c-text-3); cursor:pointer; font-size:13px;">⧉</button>
-                  </div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; font-size:11px;">
-                    <div>
-                      <div style="display:flex; align-items:center; gap:5px; color:var(--c-text-3);"><span>📅</span> Date range</div>
-                      <div style="font-weight:600; color:var(--c-text); margin-top:2px;">{formatSprintRange(snapshot.start_date, snapshot.end_date)}</div>
-                    </div>
-                    <div>
-                      <div style="display:flex; align-items:center; gap:5px; color:var(--c-text-3);"><span>🕐</span> Snapshot taken</div>
-                      <div style="font-weight:600; color:var(--c-text); margin-top:2px;">{formatHistoryDateTime(selectedHistory.refreshed_at)}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            {:else}
-              <div style="background:#fff; border:1px solid var(--c-border); border-radius:12px; padding:32px 20px; text-align:center; color:var(--c-text-3); font-size:12px;">
-                Select a refresh to see details.
-              </div>
-            {/if}
-          </div>
-        </div>
-
-      {:else if activeTab === 'settings'}
-      <!-- Snapshot Settings -->
-      <div style="max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:20px;">
-        <!-- General -->
-        <div class="card">
-          <div class="card-header">
-            <div class="flex items-center gap-2">
-              <span>📸</span>
-              <h2 class="font-semibold" style="font-size:15px;">General</h2>
-            </div>
-          </div>
-          <div class="card-body" style="display:flex; flex-direction:column; gap:12px; padding-top:16px;">
-            <div class="form-group">
-              <label class="label" style="font-size:11px;" for="snapshot-name">Snapshot name</label>
-              <input
-                id="snapshot-name"
-                class="input"
-                bind:value={editSnapshotName}
-                placeholder="e.g. Sprint 25"
-                disabled={!team?.is_admin || updatingSnapshot}
-              />
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-              <div class="form-group">
-                <label class="label" style="font-size:11px;" for="snapshot-start">Start date</label>
-                <input id="snapshot-start" type="date" class="input" bind:value={editSnapshotStart} disabled={!team?.is_admin || updatingSnapshot} />
-              </div>
-              <div class="form-group">
-                <label class="label" style="font-size:11px;" for="snapshot-end">End date</label>
-                <input id="snapshot-end" type="date" class="input" bind:value={editSnapshotEnd} disabled={!team?.is_admin || updatingSnapshot} />
-              </div>
-            </div>
-            <p class="text-xs text-muted" style="font-size:10px;">Changing the date range re-fetches the snapshot data from Jira.</p>
-            {#if team?.is_admin}
-              <div>
-                <button class="btn btn-primary btn-sm" onclick={saveEditedSnapshot} disabled={updatingSnapshot}>
-                  {updatingSnapshot ? 'Saving…' : 'Save changes'}
-                </button>
-              </div>
-            {:else}
-              <p class="text-xs text-muted" style="font-size:10px;">Only team admins can edit this snapshot.</p>
-            {/if}
-            {#if editSnapshotError}
-              <p class="text-xs" style="color:var(--c-danger);">⚠️ {editSnapshotError}</p>
-            {/if}
-            {#if snapshotSaved}
-              <p class="text-xs" style="color:var(--c-success);">✓ Snapshot settings saved</p>
-            {/if}
-          </div>
-        </div>
-        <!-- Auto-Refresh Schedule Card -->
-        <div class="card">
-          <div class="card-header">
-            <div class="flex items-center justify-between" style="width:100%;">
-              <div class="flex items-center gap-2">
-                <span>⏰</span>
-                <h2 class="font-semibold" style="font-size:15px;">Daily Automatic Refresh</h2>
-              </div>
-              <div>
-                {#if snapshot.auto_refresh_enabled}
-                  {#if snapshotActiveStatus === 'active'}
-                    <span class="badge badge-success" style="font-size:11px;">Active Window</span>
-                  {:else if snapshotActiveStatus === 'upcoming'}
-                    <span class="badge badge-warning" style="font-size:11px;">Upcoming</span>
-                  {:else}
-                    <span class="badge badge-secondary" style="font-size:11px;">Expired</span>
-                  {/if}
-                {:else}
-                  <span class="badge badge-secondary" style="font-size:11px;">Disabled</span>
                 {/if}
-              </div>
-            </div>
-          </div>
-          <div class="card-body" style="display:flex; flex-direction:column; gap:16px; padding-top:16px;">
-            <p class="text-xs text-muted" style="margin:0; line-height:1.5;">
-              Automatically queries Jira daily to update sprint worklogs and metrics.
-              <strong>Strict date enforcement:</strong> Auto-refreshes run only while today is within the sprint active date range ({formatSprintRange(snapshot.start_date, snapshot.end_date)}). After the end date, scheduled runs automatically pause.
-            </p>
 
-            <div style="background:var(--c-bg); border:1px solid var(--c-border); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <span class="text-xs text-muted">Current status</span>
-                <span class="text-xs font-semibold" style="display:flex; align-items:center; gap:6px;">
-                  {#if snapshot.auto_refresh_enabled}
-                    <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-success);"></span>
-                    Enabled daily at {localScheduleTime(snapshot)} {timezoneLabel()}
-                  {:else}
-                    <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c-text-3);"></span>
-                    Disabled
-                  {/if}
-                </span>
-              </div>
-              {#if snapshot.next_run_at}
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                  <span class="text-xs text-muted">Next scheduled run</span>
-                  <span class="text-xs font-mono">{formatDateTime(snapshot.next_run_at)}</span>
-                </div>
-              {/if}
-              {#if snapshot.last_auto_refreshed_at}
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                  <span class="text-xs text-muted">Last auto-refresh</span>
-                  <span class="text-xs">
-                    {formatDateTime(snapshot.last_auto_refreshed_at)}
-                    {#if snapshot.last_auto_refresh_status}
-                      <span class="badge {snapshot.last_auto_refresh_status === 'success' ? 'badge-success' : snapshot.last_auto_refresh_status === 'skipped' ? 'badge-warning' : 'badge-danger'}" style="font-size:10px; margin-left:4px;">
-                        {snapshot.last_auto_refresh_status}
-                      </span>
+                <div>
+                  <h3>JQL filter</h3>
+                  <div class="flex items-center gap-1">
+                    <span class="font-mono text-xs text-muted grow" style="overflow-wrap:anywhere;">{team?.jira_jql || '—'}</span>
+                    {#if team?.jira_jql}
+                      <button class="btn-icon" onclick={() => copyJql(team?.jira_jql || '')} aria-label="Copy JQL" title="Copy JQL"><Icon name="copy" size={14} /></button>
                     {/if}
-                  </span>
+                  </div>
+                </div>
+              {:else}
+                <p class="text-sm text-muted">Select a refresh to see what changed.</p>
+              {/if}
+            </aside>
+          </div>
+        {/if}
+      {:else if activeTab === 'settings'}
+        <div class="settings-col">
+          <section class="card">
+            <div class="card-header"><h2>General</h2></div>
+            <div class="card-body stack">
+              <div class="form-group">
+                <label class="label" for="snapshot-name">Name</label>
+                <input id="snapshot-name" class="input" bind:value={editSnapshotName} placeholder="e.g. Sprint 25" disabled={!team?.is_admin || updatingSnapshot} />
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="label" for="snapshot-start">Start date</label>
+                  <input id="snapshot-start" type="date" class="input" bind:value={editSnapshotStart} disabled={!team?.is_admin || updatingSnapshot} />
+                </div>
+                <div class="form-group">
+                  <label class="label" for="snapshot-end">End date</label>
+                  <input id="snapshot-end" type="date" class="input" bind:value={editSnapshotEnd} disabled={!team?.is_admin || updatingSnapshot} />
+                </div>
+              </div>
+              <p class="help">{team?.is_admin ? 'Changing the dates fetches the data from Jira again.' : 'Only team admins can edit this snapshot.'}</p>
+              {#if editSnapshotError}<Alert>{editSnapshotError}</Alert>{/if}
+              {#if snapshotSaved}<Alert tone="success">Snapshot settings saved</Alert>{/if}
+              {#if team?.is_admin}
+                <div><button class="btn btn-primary" onclick={saveEditedSnapshot} disabled={updatingSnapshot}>{updatingSnapshot ? 'Saving…' : 'Save changes'}</button></div>
+              {/if}
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Daily refresh</h2>
+              {#if snapshot.auto_refresh_enabled}{@render scheduleBadge()}{:else}<span class="badge">Off</span>{/if}
+            </div>
+            <div class="card-body stack">
+              <p class="text-sm text-muted">
+                Fetches new worklogs from Jira once a day between {formatSprintRange(snapshot.start_date, snapshot.end_date)}, then stops.
+              </p>
+              {#if snapshot.next_run_at || snapshot.last_auto_refreshed_at}
+                <dl class="facts num">
+                  {#if snapshot.next_run_at}<dt>Next run</dt><dd>{formatDateTime(snapshot.next_run_at)}</dd>{/if}
+                  {#if snapshot.last_auto_refreshed_at}
+                    <dt>Last run</dt>
+                    <dd>
+                      {formatDateTime(snapshot.last_auto_refreshed_at)}
+                      {#if snapshot.last_auto_refresh_status}
+                        <span class="badge cap {snapshot.last_auto_refresh_status === 'success' ? 'badge-success' : snapshot.last_auto_refresh_status === 'skipped' ? '' : 'badge-danger'}">{snapshot.last_auto_refresh_status}</span>
+                      {/if}
+                    </dd>
+                  {/if}
+                </dl>
+              {/if}
+
+              {#if team?.is_admin}
+                <label class="check"><input type="checkbox" bind:checked={editAutoRefreshEnabled} /> Refresh from Jira every day</label>
+                {#if editAutoRefreshEnabled}
+                  <div class="form-group">
+                    <label class="label" for="setting-auto-refresh-time">Time ({timezoneLabel()})</label>
+                    <input id="setting-auto-refresh-time" type="time" class="input" style="width:auto; align-self:flex-start;" bind:value={editAutoRefreshTime} />
+                  </div>
+                {/if}
+              {/if}
+              {#if autoRefreshNotice}<Alert tone="success">{autoRefreshNotice}</Alert>{/if}
+              {#if autoRefreshError}<Alert>{autoRefreshError}</Alert>{/if}
+              {#if team?.is_admin}
+                <div class="flex gap-2 wrap">
+                  <button class="btn btn-primary" onclick={() => saveAutoRefreshSchedule()} disabled={savingAutoRefresh}>{savingAutoRefresh ? 'Saving…' : 'Save schedule'}</button>
+                  <button class="btn btn-secondary" onclick={triggerAutoRefreshTest} disabled={runningAutoRefreshNow}>{runningAutoRefreshNow ? 'Running…' : 'Run now'}</button>
                 </div>
               {/if}
             </div>
+          </section>
 
-            {#if team?.is_admin}
-              <div style="display:flex; flex-direction:column; gap:12px;">
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:500;">
-                  <input type="checkbox" bind:checked={editAutoRefreshEnabled} style="width:16px; height:16px;" />
-                  <span>Enable daily auto-refresh for this sprint</span>
-                </label>
-
-                {#if editAutoRefreshEnabled}
-                  <div class="form-group" style="max-width:200px;">
-                    <label class="label" style="font-size:11px;" for="setting-auto-refresh-time">Daily refresh time ({timezoneLabel()})</label>
-                    <input
-                      id="setting-auto-refresh-time"
-                      type="time"
-                      class="input"
-                      bind:value={editAutoRefreshTime}
-                    />
-                  </div>
-                {/if}
-
-                <div class="flex items-center gap-3" style="margin-top:4px;">
-                  <button
-                    class="btn btn-primary btn-sm"
-                    onclick={() => saveAutoRefreshSchedule()}
-                    disabled={savingAutoRefresh}
-                  >
-                    {savingAutoRefresh ? 'Saving…' : 'Save Auto-Refresh Schedule'}
-                  </button>
-                  <button
-                    class="btn btn-secondary btn-sm"
-                    onclick={triggerAutoRefreshTest}
-                    disabled={runningAutoRefreshNow}
-                  >
-                    {runningAutoRefreshNow ? 'Running…' : '⚡ Run Auto-Refresh Now'}
-                  </button>
+          {#if team?.is_admin}
+            <section class="card">
+              <div class="card-body flex items-center justify-between wrap gap-3">
+                <div>
+                  <p class="font-semibold">Delete this snapshot</p>
+                  <p class="text-sm text-muted">Removes it and its refresh history for good.</p>
                 </div>
+                <button class="btn btn-danger" onclick={deleteSnapshot} disabled={deleting}>{deleting ? 'Deleting…' : 'Delete snapshot'}</button>
               </div>
-            {/if}
-
-            {#if autoRefreshNotice}
-              <p class="text-xs" style="color:var(--c-success); margin:0;">{autoRefreshNotice}</p>
-            {/if}
-            {#if autoRefreshError}
-              <p class="text-xs" style="color:var(--c-danger); margin:0;">⚠️ {autoRefreshError}</p>
-            {/if}
-          </div>
+            </section>
+          {/if}
         </div>
-
-        {#if team?.is_admin}
-        <!-- Danger zone -->
-        <div class="card" style="border-color:#fecaca;">
-          <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-            <div>
-              <p class="font-semibold" style="font-size:14px; color:var(--c-danger);">Delete this snapshot</p>
-              <p class="text-xs text-muted" style="margin-top:2px;">Permanently deletes the snapshot and its refresh history.</p>
-            </div>
-            <button class="btn btn-outline-danger btn-sm" onclick={deleteSnapshot} disabled={deleting}>
-              {deleting ? 'Deleting…' : 'Delete Snapshot'}
-            </button>
-          </div>
-        </div>
-        {/if}
-      </div>
-
       {/if}
-    </div>
-  {/if}
-
-  {#if showRefreshBreakdownModal && selectedRefreshLog}
-    {@const totHoursDiff = selectedRefreshLog.new_hours_logged - selectedRefreshLog.prev_hours_logged}
-    {@const totSpDiff = selectedRefreshLog.new_story_points - selectedRefreshLog.prev_story_points}
-    <div style="position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:1000; backdrop-filter:blur(4px); transition: opacity 0.2s ease;">
-      <div style="background:var(--c-surface); border:1px solid var(--c-border); border-radius:12px; width:740px; max-width:92%; max-height:90vh; display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden;">
-        
-        <!-- Modal Header -->
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:18px 24px; border-bottom:1px solid var(--c-border);">
-          <div>
-            <h3 class="font-bold text-lg" style="margin:0; display:flex; align-items:center; gap:8px;">
-              <span>🔄</span> Contributor Refresh Breakdown
-            </h3>
-            <p class="text-xs text-muted" style="margin-top:2px; margin-bottom:0;">
-              See who added or changed hours between refreshes.
-            </p>
-          </div>
-          <button class="btn-icon" onclick={() => showRefreshBreakdownModal = false} style="font-size:16px; width:32px; height:32px; border-radius:50%; border:none; display:flex; align-items:center; justify-content:center; background:transparent; cursor:pointer;">✕</button>
-        </div>
-
-        <!-- Refresh Picker & Summary Bar -->
-        <div style="padding:16px 24px; background:var(--c-bg); border-bottom:1px solid var(--c-border); display:flex; flex-direction:column; gap:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size:12px; font-weight:600; color:var(--c-text-2);">Select Refresh:</span>
-              <select class="input" style="padding:6px 12px; font-size:12px; min-width:240px;" bind:value={selectedRefreshLogId}>
-                {#each (snapshot?.refresh_history || []) as r, idx}
-                  <option value={r.id}>
-                    {formatDateTime(r.refreshed_at)} {idx === 0 ? '(Latest)' : ''}
-                  </option>
-                {/each}
-              </select>
-            </div>
-
-            <!-- Total Diff Pills -->
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span class="badge {totHoursDiff >= 0 ? 'badge-success' : 'badge-danger'}" style="padding:4px 8px; font-size:11px; font-weight:700;">
-                Hours: {totHoursDiff > 0 ? '+' : ''}{totHoursDiff.toFixed(1)} hrs
-              </span>
-              <span class="badge {totSpDiff >= 0 ? 'badge-success' : 'badge-danger'}" style="padding:4px 8px; font-size:11px; font-weight:700;">
-                SP: {totSpDiff > 0 ? '+' : ''}{totSpDiff.toFixed(1)} SP
-              </span>
-            </div>
-          </div>
-
-          <!-- Filter Controls -->
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-            <div style="position:relative; flex:1; min-width:200px;">
-              <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:12px; color:var(--c-text-3);">🔍</span>
-              <input 
-                type="text" 
-                class="input" 
-                placeholder="Search contributors..." 
-                bind:value={modalSearchQuery} 
-                style="padding-left:30px; padding-top:6px; padding-bottom:6px; font-size:12px; width:100%;"
-              />
-            </div>
-
-            <div style="display:flex; align-items:center; gap:12px;">
-              <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; user-select:none; margin:0;">
-                <input type="checkbox" bind:checked={modalOnlyChanges} />
-                <span>Only changes ({selectedRefreshDeltas.filter(d => d.hours_delta !== 0 || d.issue_deltas?.length).length})</span>
-              </label>
-
-              <select class="input" style="padding:6px 8px; font-size:12px;" bind:value={modalSortBy}>
-                <option value="delta">Sort by Hours Added</option>
-                <option value="hours">Sort by Total Hours</option>
-                <option value="name">Sort by Name</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- Contributor List / Table -->
-        <div style="flex:1; overflow-y:auto; padding:0; max-height:420px;">
-          {#if selectedRefreshDeltas.some(d => d.hours_delta !== 0) && !selectedRefreshDeltas.some(d => d.issue_deltas?.length)}
-            <div class="text-xs text-muted" style="padding:10px 16px;">Ticket details weren't recorded for this refresh.</div>
-          {/if}
-          {#if selectedRefreshDeltas.length === 0}
-            <div style="padding:40px; text-align:center; color:var(--c-text-3); font-size:13px;">
-              No contributors found matching current filters.
-            </div>
-          {:else}
-            <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12px;">
-              <thead>
-                <tr style="background:var(--c-surface-2); border-bottom:1px solid var(--c-border); color:var(--c-text-3); position:sticky; top:0; z-index:1;">
-                  <th style="padding:10px 16px; font-weight:600;">Contributor</th>
-                  <th style="padding:10px 16px; font-weight:600; text-align:right; width:130px;">Previous Hours</th>
-                  <th style="padding:10px 16px; font-weight:600; text-align:right; width:130px;">New Hours</th>
-                  <th style="padding:10px 16px; font-weight:600; text-align:right; width:150px;">Hours Added / Delta</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each selectedRefreshDeltas as d}
-                  <tr style="border-bottom:1px solid var(--c-border); background:var(--c-surface);">
-                    <td style="padding:10px 16px; font-weight:600;">
-                      <div style="display:flex; align-items:center; gap:8px;">
-                        {#if d.issue_deltas?.length}
-                          <button
-                            type="button"
-                            aria-expanded={modalExpandedAuthor === d.author_name}
-                            onclick={() => modalExpandedAuthor = modalExpandedAuthor === d.author_name ? '' : d.author_name}
-                            style="display:inline-flex; align-items:center; gap:8px; background:transparent; border:none; padding:0; cursor:pointer; font:inherit; color:inherit;"
-                          >
-                            <span style="font-size:10px; width:10px; color:var(--c-text-3);">{modalExpandedAuthor === d.author_name ? '▼' : '▶'}</span>
-                            <span>{d.author_name}</span>
-                            <span class="text-muted" style="font-size:10px; font-weight:400;">{d.issue_deltas.length} ticket{d.issue_deltas.length === 1 ? '' : 's'}</span>
-                          </button>
-                        {:else}
-                          <span style="padding-left:18px;">{d.author_name}</span>
-                        {/if}
-                        {#if d.prev_hours_logged === 0 && d.new_hours_logged > 0}
-                          <span class="badge badge-primary" style="font-size:9px; padding:1px 5px;">New</span>
-                        {/if}
-                      </div>
-                    </td>
-                    <td style="padding:10px 16px; text-align:right; color:var(--c-text-2);">
-                      {d.prev_hours_logged.toFixed(1)} hrs
-                    </td>
-                    <td style="padding:10px 16px; text-align:right; font-weight:600; color:var(--c-text);">
-                      {d.new_hours_logged.toFixed(1)} hrs
-                    </td>
-                    <td style="padding:10px 16px; text-align:right;">
-                      {#if d.hours_delta > 0}
-                        <span class="badge badge-success" style="font-size:11px; padding:3px 8px; font-weight:700;">
-                          +{d.hours_delta.toFixed(1)} hrs
-                        </span>
-                      {:else if d.hours_delta < 0}
-                        <span class="badge badge-danger" style="font-size:11px; padding:3px 8px; font-weight:700;">
-                          {d.hours_delta.toFixed(1)} hrs
-                        </span>
-                      {:else}
-                        <span class="text-muted" style="font-size:11px;">0.0 hrs (No change)</span>
-                      {/if}
-                    </td>
-                  </tr>
-                  {#if modalExpandedAuthor === d.author_name}
-                    {#each d.issue_deltas ?? [] as t}
-                      <tr style="border-bottom:1px solid var(--c-border-2); background:var(--c-surface-2); font-size:11px;">
-                        <td style="padding:7px 16px 7px 34px; max-width:0;">
-                          <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title={t.issue_summary}>
-                            {#if team?.jira_url}
-                              <a href="{team.jira_url}/browse/{t.issue_key}" target="_blank" class="text-primary" style="font-weight:600; text-decoration:none;">{t.issue_key}</a>
-                            {:else}
-                              <strong>{t.issue_key}</strong>
-                            {/if}
-                            <span style="color:var(--c-text-2); margin-left:6px;">{t.issue_summary}</span>
-                          </div>
-                        </td>
-                        <td style="padding:7px 16px; text-align:right; color:var(--c-text-2);">{t.prev_hours_logged.toFixed(1)} hrs</td>
-                        <td style="padding:7px 16px; text-align:right;">{t.new_hours_logged.toFixed(1)} hrs</td>
-                        <td style="padding:7px 16px; text-align:right; font-weight:700; color:{t.hours_delta > 0 ? 'var(--c-success)' : 'var(--c-danger)'};">
-                          {t.hours_delta > 0 ? '+' : ''}{t.hours_delta.toFixed(1)} hrs
-                        </td>
-                      </tr>
-                    {/each}
-                  {/if}
-                {/each}
-              </tbody>
-            </table>
-          {/if}
-
-          {#if selectedRefreshLog.zero_log_members && selectedRefreshLog.zero_log_members.length > 0}
-            <div style="margin-top:14px; background:rgba(239, 68, 68, 0.04); border:1px solid rgba(239, 68, 68, 0.2); border-radius:8px; padding:12px;">
-              <div style="font-size:12px; font-weight:700; color:var(--c-danger); margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
-                <span>⚠️ Team Mates with 0 Hours Logged at this Refresh</span>
-                <span class="badge badge-danger" style="font-size:10px;">{selectedRefreshLog.zero_log_members.length}</span>
-              </div>
-              <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:6px;">
-                {#each selectedRefreshLog.zero_log_members as zm}
-                  <div style="display:flex; align-items:center; justify-content:space-between; font-size:11px; background:var(--c-surface); border:1px solid var(--c-border); border-radius:6px; padding:6px 10px;">
-                    <div style="display:flex; align-items:center; gap:6px;">
-                      <span style="width:18px; height:18px; border-radius:50%; background:{avatarBg(zm.name)[0]}; color:{avatarBg(zm.name)[1]}; font-size:8px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;">
-                        {initials(zm.name)}
-                      </span>
-                      <span style="font-weight:600; color:var(--c-text);">{zm.name}</span>
-                    </div>
-                    <span style="color:var(--c-danger); font-weight:700;">0.0 hrs</span>
-                  </div>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-
-        <!-- Modal Footer -->
-        <div style="padding:14px 24px; border-top:1px solid var(--c-border); display:flex; justify-content:space-between; align-items:center; background:var(--c-surface);">
-          <span class="text-xs text-muted">
-            Showing {selectedRefreshDeltas.length} contributor{selectedRefreshDeltas.length === 1 ? '' : 's'}
-          </span>
-          <button class="btn btn-secondary btn-sm" onclick={() => showRefreshBreakdownModal = false}>
-            Close
-          </button>
-        </div>
-
-      </div>
-    </div>
-  {/if}
-
-  {#if showAutoRefreshModal && snapshot}
-    <div style="position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:1000; backdrop-filter:blur(4px);">
-      <div style="background:var(--c-surface); border:1px solid var(--c-border); border-radius:12px; width:520px; max-width:92%; display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden;">
-        <!-- Modal Header -->
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:18px 24px; border-bottom:1px solid var(--c-border);">
-          <div>
-            <h3 class="font-bold text-lg" style="margin:0; display:flex; align-items:center; gap:8px;">
-              <span>⏰</span> Auto-Refresh Configuration
-            </h3>
-            <p class="text-xs text-muted" style="margin-top:2px; margin-bottom:0;">
-              {snapshot.name} ({formatSprintRange(snapshot.start_date, snapshot.end_date)})
-            </p>
-          </div>
-          <button class="btn-icon" onclick={() => showAutoRefreshModal = false} style="font-size:16px; width:32px; height:32px; border-radius:50%; border:none; display:flex; align-items:center; justify-content:center; background:transparent; cursor:pointer;">✕</button>
-        </div>
-
-        <!-- Modal Body -->
-        <div style="padding:20px 24px; display:flex; flex-direction:column; gap:16px;">
-          <!-- Status Banner -->
-          <div style="padding:10px 14px; border-radius:8px; font-size:12px; display:flex; align-items:center; gap:8px; background:var(--c-bg); border:1px solid var(--c-border);">
-            {#if snapshotActiveStatus === 'active'}
-              <span class="badge badge-success" style="font-size:11px;">🟢 Active Sprint</span>
-              <span class="text-muted">Currently eligible for daily auto-refresh.</span>
-            {:else if snapshotActiveStatus === 'upcoming'}
-              <span class="badge badge-warning" style="font-size:11px;">🟡 Upcoming Sprint</span>
-              <span class="text-muted">Auto-refresh will begin once start date ({snapshot.start_date}) arrives.</span>
-            {:else}
-              <span class="badge badge-secondary" style="font-size:11px;">⚪ Expired Sprint</span>
-              <span class="text-muted">Sprint ended on {snapshot.end_date}. Auto-refreshes are stopped.</span>
-            {/if}
-          </div>
-
-          <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-size:14px; font-weight:500;">
-            <input type="checkbox" bind:checked={editAutoRefreshEnabled} style="width:18px; height:18px;" />
-            <span>Enable daily auto-refresh</span>
-          </label>
-
-          {#if editAutoRefreshEnabled}
-            <div class="form-group" style="margin:0;">
-              <label class="label" style="font-size:12px;" for="modal-auto-time">Daily refresh time ({timezoneLabel()})</label>
-              <input
-                id="modal-auto-time"
-                type="time"
-                class="input"
-                bind:value={editAutoRefreshTime}
-              />
-              <p class="text-xs text-muted" style="margin-top:4px; margin-bottom:0;">
-                Time of day (your local time) when Scrumy will fetch new logs and metrics from Jira.
-              </p>
-            </div>
-          {/if}
-
-          {#if snapshot.next_run_at}
-            <div style="font-size:12px; color:var(--c-text-2); display:flex; justify-content:space-between;">
-              <span>Next scheduled run:</span>
-              <span class="font-mono">{formatDateTime(snapshot.next_run_at)}</span>
-            </div>
-          {/if}
-
-          {#if autoRefreshNotice}
-            <p class="text-xs" style="color:var(--c-success); margin:0;">{autoRefreshNotice}</p>
-          {/if}
-          {#if autoRefreshError}
-            <p class="text-xs" style="color:var(--c-danger); margin:0;">⚠️ {autoRefreshError}</p>
-          {/if}
-        </div>
-
-        <!-- Modal Footer -->
-        <div style="padding:14px 24px; border-top:1px solid var(--c-border); display:flex; justify-content:space-between; align-items:center; background:var(--c-surface);">
-          <button
-            class="btn btn-secondary btn-sm"
-            onclick={triggerAutoRefreshTest}
-            disabled={runningAutoRefreshNow}
-          >
-            {runningAutoRefreshNow ? 'Running…' : '⚡ Run Now'}
-          </button>
-          <div class="flex gap-2">
-            <button class="btn btn-secondary btn-sm" onclick={() => showAutoRefreshModal = false}>
-              Cancel
-            </button>
-            <button
-              class="btn btn-primary btn-sm"
-              onclick={async () => {
-                await saveAutoRefreshSchedule();
-                if (!autoRefreshError) showAutoRefreshModal = false;
-              }}
-              disabled={savingAutoRefresh}
-            >
-              {savingAutoRefresh ? 'Saving…' : 'Save Settings'}
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   {/if}
 </div>
 
-<style>
-  .history-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: 16px;
-    align-items: start;
-  }
-  @media (max-width: 1024px) {
-    .history-layout {
-      grid-template-columns: 1fr;
-    }
-  }
-  .btn-outline-danger {
-    background: transparent;
-    border: 1px solid var(--c-danger);
-    color: var(--c-danger);
-  }
-  .btn-outline-danger:hover {
-    background: var(--c-danger-lt);
-  }
+{#snippet change(value: string | number, diff: number, digits: number)}
+  <td class="right nowrap">{value} <span class="diff {deltaClass(diff)}">{signed(diff, digits)}</span></td>
+{/snippet}
 
-  .tab-btn {
-    background: transparent;
-    border: none;
-    padding: 8px 16px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--c-text-3);
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-    transition: all 150ms ease;
-    outline: none;
-  }
-  .tab-btn:hover {
-    color: var(--c-text-2);
-  }
-  .tab-btn.active {
-    color: var(--c-primary);
-    border-bottom-color: var(--c-primary);
-    font-weight: 600;
+{#if showRefreshBreakdownModal && selectedRefreshLog}
+  {@const totHoursDiff = selectedRefreshLog.new_hours_logged - selectedRefreshLog.prev_hours_logged}
+  {@const totSpDiff = selectedRefreshLog.new_story_points - selectedRefreshLog.prev_story_points}
+  <Modal title="Changes by ticket" hint="Who added or changed hours in this refresh." width={760} onclose={() => (showRefreshBreakdownModal = false)}>
+    <div class="flex items-center wrap gap-3">
+      <select class="input" style="width:auto;" aria-label="Refresh" bind:value={selectedRefreshLogId}>
+        {#each (snapshot?.refresh_history || []) as r, idx}
+          <option value={r.id}>{formatDateTime(r.refreshed_at)}{idx === 0 ? ' (latest)' : ''}</option>
+        {/each}
+      </select>
+      <span class="text-sm num">
+        <span class={deltaClass(totHoursDiff)}>{signed(totHoursDiff)} h</span> ·
+        <span class={deltaClass(totSpDiff)}>{signed(totSpDiff)} SP</span>
+      </span>
+    </div>
+    <div class="flex items-center wrap gap-3">
+      <div class="grow" style="min-width:180px;"><SearchInput bind:value={modalSearchQuery} placeholder="Search people" /></div>
+      <label class="check"><input type="checkbox" bind:checked={modalOnlyChanges} /> Only changes</label>
+      <select class="input" style="width:auto;" aria-label="Sort by" bind:value={modalSortBy}>
+        <option value="delta">Most added</option>
+        <option value="hours">Most hours</option>
+        <option value="name">Name</option>
+      </select>
+    </div>
+
+    {#if selectedRefreshDeltas.some(d => d.hours_delta !== 0) && !selectedRefreshDeltas.some(d => d.issue_deltas?.length)}
+      <p class="help">Ticket details weren't recorded for this refresh.</p>
+    {/if}
+    {#if selectedRefreshDeltas.length === 0}
+      <div class="empty-state">Nobody matches these filters.</div>
+    {:else}
+      <div class="table-wrap bleed">
+        <table class="table">
+          <thead><tr><th style="width:100%;">Person</th><th class="right">Before</th><th class="right">After</th><th class="right">Change</th></tr></thead>
+          <tbody>
+            {#each selectedRefreshDeltas as d (d.author_name)}
+              {@const open = modalExpandedAuthor === d.author_name}
+              <tr>
+                <td>
+                  {#if d.issue_deltas?.length}
+                    <button type="button" class="plain flex items-center gap-2" aria-expanded={open} onclick={() => (modalExpandedAuthor = open ? '' : d.author_name)}>
+                      <span class="chevron" class:open><Icon name="chevron-right" size={13} /></span>
+                      <span class="font-medium">{d.author_name}</span>
+                      <span class="text-xs text-faint">{d.issue_deltas.length} ticket{d.issue_deltas.length === 1 ? '' : 's'}</span>
+                    </button>
+                  {:else}
+                    <span class="font-medium" style="padding-left:21px;">{d.author_name}</span>
+                  {/if}
+                </td>
+                <td class="right text-muted">{d.prev_hours_logged.toFixed(1)}</td>
+                <td class="right">{d.new_hours_logged.toFixed(1)}</td>
+                <td class="right font-medium {deltaClass(d.hours_delta)}">{signed(d.hours_delta)}</td>
+              </tr>
+              {#if open}
+                {#each d.issue_deltas ?? [] as t}
+                  <tr class="sub">
+                    <td><div style="padding-left:21px;">{@render issueKey(t.issue_key)} <span class="text-muted">{t.issue_summary}</span></div></td>
+                    <td class="right text-muted">{t.prev_hours_logged.toFixed(1)}</td>
+                    <td class="right">{t.new_hours_logged.toFixed(1)}</td>
+                    <td class="right {deltaClass(t.hours_delta)}">{signed(t.hours_delta)}</td>
+                  </tr>
+                {/each}
+              {/if}
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+
+    {#if selectedRefreshLog.zero_log_members && selectedRefreshLog.zero_log_members.length > 0}
+      <div>
+        <h3 class="text-sm font-semibold">No hours logged</h3>
+        {@render zeroMembers(selectedRefreshLog.zero_log_members)}
+      </div>
+    {/if}
+  </Modal>
+{/if}
+
+{#if showAutoRefreshModal && snapshot}
+  <Modal title="Daily refresh" hint="{snapshot.name}, {formatSprintRange(snapshot.start_date, snapshot.end_date)}" width={460} onclose={() => (showAutoRefreshModal = false)}>
+    <p class="flex items-center gap-2 text-sm text-muted">
+      {@render scheduleBadge()}
+      {#if snapshotActiveStatus === 'active'}
+        Refreshes can run today.
+      {:else if snapshotActiveStatus === 'upcoming'}
+        Refreshes start on {snapshot.start_date}.
+      {:else}
+        This snapshot ended on {snapshot.end_date}, so refreshes have stopped.
+      {/if}
+    </p>
+    <label class="check"><input type="checkbox" bind:checked={editAutoRefreshEnabled} /> Refresh from Jira every day</label>
+    {#if editAutoRefreshEnabled}
+      <div class="form-group">
+        <label class="label" for="modal-auto-time">Time ({timezoneLabel()})</label>
+        <input id="modal-auto-time" type="time" class="input" style="width:auto; align-self:flex-start;" bind:value={editAutoRefreshTime} />
+      </div>
+    {/if}
+    {#if snapshot.next_run_at}<p class="help">Next run: {formatDateTime(snapshot.next_run_at)}</p>{/if}
+    {#if autoRefreshNotice}<Alert tone="success">{autoRefreshNotice}</Alert>{/if}
+    {#if autoRefreshError}<Alert>{autoRefreshError}</Alert>{/if}
+    {#snippet footer()}
+      <button class="btn btn-ghost" style="margin-right:auto;" onclick={triggerAutoRefreshTest} disabled={runningAutoRefreshNow}>{runningAutoRefreshNow ? 'Running…' : 'Run now'}</button>
+      <button class="btn btn-secondary" onclick={() => (showAutoRefreshModal = false)}>Cancel</button>
+      <button
+        class="btn btn-primary"
+        onclick={async () => {
+          await saveAutoRefreshSchedule();
+          if (!autoRefreshError) showAutoRefreshModal = false;
+        }}
+        disabled={savingAutoRefresh}
+      >{savingAutoRefresh ? 'Saving…' : 'Save'}</button>
+    {/snippet}
+  </Modal>
+{/if}
+
+<style>
+  .section-title { font-size: 14px; font-weight: 600; }
+  .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--c-border); }
+  .toolbar .grow { min-width: 200px; }
+  .person { display: inline-flex; align-items: center; gap: 6px; padding-right: 8px; font-size: 13px; color: var(--c-text); }
+  .plain { background: none; border: none; padding: 0; font: inherit; text-align: left; }
+  .chevron { display: inline-flex; color: var(--c-text-3); transition: transform var(--t); }
+  .chevron.open { transform: rotate(90deg); }
+
+  .person-row + .person-row { border-top: 1px solid var(--c-border); }
+  .person-head { display: flex; align-items: center; gap: 12px; padding-right: 20px; }
+  .person-head:hover { background: var(--c-bg); }
+  .person-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 13px 0 13px 20px; background: none; border: none; font-size: 14px; text-align: left; }
+  .person-toggle:focus-visible { outline-offset: -2px; }
+  .pct { display: inline-block; min-width: 36px; text-align: right; font-size: 12px; color: var(--c-text-3); }
+  .person-detail { padding: 12px 0; background: var(--c-bg); border-top: 1px solid var(--c-border); }
+
+  .badge.toggle { cursor: pointer; }
+  .badge.toggle:hover { box-shadow: inset 0 0 0 1px currentColor; }
+
+  .history-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+  .chart { display: block; width: 100%; height: auto; margin-top: 12px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .pick { cursor: pointer; }
+  .pick.selected td { background: var(--c-primary-lt); }
+  .diff { display: inline-block; min-width: 34px; font-size: 12px; }
+  .avatars { display: inline-flex; align-items: center; gap: 3px; }
+  .detail { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 20px; padding: 20px; }
+  .detail h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .detail dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .detail dt { font-size: 12px; color: var(--c-text-3); }
+  .detail dd { font-size: 16px; font-weight: 600; }
+  .change { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 20px; font-size: 13px; }
+  .facts dt { color: var(--c-text-2); }
+  .bleed { margin: 0 -20px; border-top: 1px solid var(--c-border); }
+  .sub td { background: var(--c-bg); font-size: 12px; }
+
+  @media (max-width: 1024px) {
+    .history-layout { grid-template-columns: minmax(0, 1fr); }
+    .detail { position: static; }
   }
 </style>

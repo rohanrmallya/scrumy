@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type JourneyRequest, type SavedJourney, type TeamMate, type UserJourney } from '$lib/api';
@@ -80,18 +81,14 @@
 
 <div class="card" style="margin-top:20px;">
   <div class="card-header">
-    <div class="flex items-center gap-2">
-      <span style="font-size:18px;">🧭</span>
-      <h2 class="font-semibold" style="font-size:16px;">User Journey</h2>
-      <span class="badge badge-default">Only the person and team admins</span>
+    <div>
+      <h2>User journey</h2>
+      <p>Work {isAdmin ? 'a person' : 'you'} logged time on or finished between two dates, up to a year apart.</p>
     </div>
+    <span class="text-xs text-faint">Visible to the person and team admins</span>
   </div>
 
   <div class="card-body" style="display:flex; flex-direction:column; gap:16px;">
-    <p class="text-sm text-muted">
-      Work {isAdmin ? 'a person' : 'you'} logged time on, plus assigned work that moved to Done, between two dates (up to 1 year apart).
-    </p>
-
     <form class="controls" onsubmit={(e) => { e.preventDefault(); generate(); }}>
       {#if isAdmin}
         <div class="form-group">
@@ -112,13 +109,13 @@
         <label class="label" for="journey-end">To</label>
         <input id="journey-end" class="input" type="date" bind:value={endDate} min={startDate} max={latestEnd} />
       </div>
-      <button class="btn btn-primary" type="submit" disabled={loading || !!rangeError}>
+      <button class="btn btn-primary" style="height:36px;" type="submit" disabled={loading || !!rangeError}>
         {loading ? 'Fetching from Jira…' : 'Generate'}
       </button>
     </form>
 
-    {#if rangeError}<p class="text-sm" style="color:var(--c-danger);">{rangeError}</p>{/if}
-    {#if error}<p class="text-sm" style="color:var(--c-danger);" role="alert">⚠️ {error}</p>{/if}
+    {#if rangeError}<p class="text-sm text-danger">{rangeError}</p>{/if}
+    {#if error}<Alert>{error}</Alert>{/if}
 
     {#if journey && previewed}
       <form class="controls" onsubmit={(e) => { e.preventDefault(); save(); }}>
@@ -126,7 +123,7 @@
           <label class="label" for="journey-name">Save this journey of {previewed.person === 'Me' ? 'yours' : previewed.person}</label>
           <input id="journey-name" class="input" bind:value={name} placeholder="Name (optional)" />
         </div>
-        <button class="btn btn-secondary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        <button class="btn btn-secondary" style="height:36px;" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
       </form>
 
       {#key journey}
@@ -161,9 +158,9 @@
     justify-content: space-between;
     gap: var(--sp-2);
     padding: var(--sp-3) 0;
-    border-bottom: 1px solid var(--c-border);
+    border-top: 1px solid var(--c-border);
   }
   .saved:hover {
-    background: var(--c-bg);
+    color: var(--c-primary);
   }
 </style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
+  import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { api, type IntroContent, type RetroContent, type PreviousData, type Epic, type Contributor } from '$lib/api';
@@ -90,32 +92,28 @@
 </svelte:head>
 
 <!-- Top bar -->
-<div style="background:var(--c-surface);border-bottom:1px solid var(--c-border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:56px;z-index:99;">
+<div class="editor-bar">
   <div class="flex items-center gap-3">
-    <a href="/teams/{teamID}" class="btn-icon" style="font-size:18px;" title="Back">←</a>
+    <a href="/teams/{teamID}" class="btn-icon" aria-label="Back to team" title="Back"><Icon name="arrow-left" /></a>
     <div>
-      <h1 class="font-semibold" style="font-size:16px;">{type === 'intro' ? 'Scrum Intro Form' : 'Sprint Retro Form'}</h1>
+      <h1>{type === 'intro' ? 'New sprint intro' : 'New sprint retro'}</h1>
     </div>
   </div>
   <div class="flex gap-2">
     <a href="/teams/{teamID}" class="btn btn-secondary">Cancel</a>
     <button class="btn btn-primary" onclick={saveDraft} disabled={saving}>
-      {saving ? 'Saving…' : 'Save Presentation Data'}
+      {saving ? 'Saving…' : 'Save draft'}
     </button>
   </div>
 </div>
 
 {#if error}
-  <div style="padding:8px 24px;background:var(--c-danger-lt);color:var(--c-danger);font-size:13px;">⚠️ {error}</div>
+  <div class="editor-error"><Alert>{error}</Alert></div>
 {/if}
 
-<div style="max-width:900px;margin:0 auto;padding:24px 24px 80px;display:flex;flex-direction:column;gap:20px;">
+<div class="editor-page fade-in">
 
-  <!-- Header info -->
-  <div>
-    <h2 class="text-xl font-bold">{type === 'intro' ? 'New Sprint Intro' : 'New Sprint Retro'}</h2>
-    <p class="text-sm text-muted" style="margin-top:4px;">Enter the raw data required for the presentation. Styling and slide layouts will be applied automatically.</p>
-  </div>
+  <p class="text-muted">Fill in the facts. The template handles slide layout and styling.</p>
 
   <!-- Title + Template + Sprint -->
   <div class="card">
@@ -141,26 +139,26 @@
 
   <div class="card">
     <div class="card-header">
-      <div class="flex items-center gap-2"><span style="font-size:18px;">👥</span><h2 class="font-semibold">Folks that contributed</h2></div>
+      <h2>Folks that contributed</h2>
       <div class="flex gap-2">
         <SnapshotContributors teamID={teamID!} bind:contributors />
-        <button class="btn btn-ghost btn-sm" onclick={addContributor}>+ Add Person</button>
+        <button class="btn btn-ghost btn-sm" onclick={addContributor}><Icon name="plus" size={14} /> Add person</button>
       </div>
     </div>
-    <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
+    <div class="card-body stack" style="gap:12px;">
       {#each contributors as c, i (i)}
-        <div class="flex gap-2 items-start">
+        <div class="flex gap-2 items-center">
           <div class="grow grid-2" style="gap:10px;">
             <input class="input" bind:value={contributors[i].name} placeholder="Name" />
             <input class="input" bind:value={contributors[i].contribution} placeholder="Contribution (e.g. Developed API)" />
           </div>
           {#if contributors.length > 1}
-            <button class="btn-icon" style="color:var(--c-danger);margin-top:8px;" onclick={() => removeContributor(i)}>✕</button>
+            <button type="button" class="btn-icon danger" onclick={() => removeContributor(i)} aria-label="Remove" title="Remove"><Icon name="x" /></button>
           {/if}
         </div>
       {/each}
       {#if contributors.length === 0 || (contributors.length === 1 && !contributors[0].name)}
-        <p class="text-muted" style="font-size:13px;text-align:center;padding:12px;">Slide will be skipped if no names are provided.</p>
+        <p class="text-muted" style="font-size:13px;text-align:center;padding:12px;">This slide is skipped if you leave it empty.</p>
       {/if}
     </div>
   </div>
@@ -168,13 +166,10 @@
   <!-- Data from previous sprint -->
   <div class="card">
     <div class="card-header">
-      <div class="flex items-center gap-2">
-        <span style="font-size:18px;">📊</span>
-        <h2 class="font-semibold">Data from previous sprint</h2>
-      </div>
+      <h2>Data from previous sprint</h2>
       <SnapshotData teamID={teamID!} bind:data={prevData} />
     </div>
-    <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
+    <div class="card-body stack" style="gap:16px;">
       <div class="grid-3">
         <div class="form-group">
           <label class="label">Total Story Points Delivered</label>
@@ -216,19 +211,19 @@
 
   {#if type === 'intro'}
     <!-- Learnings + Changes -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+    <div class="grid-2" style="align-items:start;">
       <div class="card">
         <div class="card-header">
-          <div class="flex items-center gap-2"><span>💡</span><h2 class="font-semibold">Learnings</h2></div>
-          <button class="btn btn-ghost btn-sm" onclick={addLearning}>+ Add Learning</button>
+          <h2>Learnings</h2>
+          <button class="btn btn-ghost btn-sm" onclick={addLearning}><Icon name="plus" size={14} /> Add Learning</button>
         </div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card-body stack" style="gap:16px;">
           {#each learnings as l, i (i)}
-            <div style="border-left:3px solid var(--c-purple);padding-left:16px;display:flex;flex-direction:column;gap:10px;position:relative;">
-              <div class="flex justify-between items-center">
+            <div class="item-block">
+              <div class="flex items-center gap-2">
                 <input class="input grow" bind:value={learnings[i].title} placeholder="Heading (e.g. Deployment Velocity)" style="font-weight:600;" />
                 {#if learnings.length > 1}
-                  <button class="btn-icon" style="color:var(--c-danger);" onclick={() => removeLearning(i)}>✕</button>
+                  <button type="button" class="btn-icon danger" onclick={() => removeLearning(i)} aria-label="Remove" title="Remove"><Icon name="x" /></button>
                 {/if}
               </div>
               <textarea class="input" bind:value={learnings[i].content} placeholder="What did we learn? (Content)" rows="2"></textarea>
@@ -239,16 +234,16 @@
 
       <div class="card">
         <div class="card-header">
-          <div class="flex items-center gap-2"><span>🔄</span><h2 class="font-semibold">Changes to this sprint</h2></div>
-          <button class="btn btn-ghost btn-sm" onclick={addChange}>+ Add Change</button>
+          <h2>Changes to this sprint</h2>
+          <button class="btn btn-ghost btn-sm" onclick={addChange}><Icon name="plus" size={14} /> Add Change</button>
         </div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card-body stack" style="gap:16px;">
           {#each changes as c, i (i)}
-            <div style="border-left:3px solid var(--c-success);padding-left:16px;display:flex;flex-direction:column;gap:10px;position:relative;">
-              <div class="flex justify-between items-center">
+            <div class="item-block">
+              <div class="flex items-center gap-2">
                 <input class="input grow" bind:value={changes[i].title} placeholder="Heading (e.g. CI/CD Pipeline)" style="font-weight:600;" />
                 {#if changes.length > 1}
-                  <button class="btn-icon" style="color:var(--c-danger);" onclick={() => removeChange(i)}>✕</button>
+                  <button type="button" class="btn-icon danger" onclick={() => removeChange(i)} aria-label="Remove" title="Remove"><Icon name="x" /></button>
                 {/if}
               </div>
               <textarea class="input" bind:value={changes[i].content} placeholder="Describe the change…" rows="2"></textarea>
@@ -261,28 +256,25 @@
     <!-- Epics -->
     <div class="card">
       <div class="card-header">
-        <div class="flex items-center gap-2">
-          <span style="font-size:18px;">🗂</span>
-          <h2 class="font-semibold">Current Epics</h2>
-        </div>
-        <span class="badge badge-default">{epics.length} {epics.length === 1 ? 'Entry' : 'Entries'}</span>
+        <h2>Current epics</h2>
+        <span class="badge">{epics.length} {epics.length === 1 ? 'entry' : 'entries'}</span>
       </div>
-      <div class="card-body" style="display:flex;flex-direction:column;gap:20px;">
+      <div class="card-body stack" style="gap:20px;">
         {#each epics as epic, i (i)}
-          <div style="border-left:3px solid var(--c-primary);padding-left:16px;display:flex;flex-direction:column;gap:12px;">
-            <div class="flex gap-3 justify-between items-center">
-              <div class="flex gap-2 grow items-center">
-                <div style="width:100px;">
-                  <label class="label" style="font-size:10px;margin-bottom:0;">Epic ID</label>
-                  <input class="input" bind:value={epics[i].id} placeholder="EPIC-123" style="font-size:13px;font-weight:600;padding:4px 8px;text-transform:uppercase;" />
+          <div class="item-block">
+            <div class="flex gap-3" style="align-items:flex-end;">
+              <div class="flex gap-2 grow">
+                <div class="form-group" style="width:120px;">
+                  <label class="label">Epic ID</label>
+                  <input class="input" bind:value={epics[i].id} placeholder="EPIC-123" style="text-transform:uppercase;" />
                 </div>
-                <div class="grow">
-                  <label class="label" style="font-size:10px;margin-bottom:0;">Epic Title</label>
-                  <input class="input" bind:value={epics[i].title} placeholder="Epic Title" style="font-size:15px;font-weight:500;border:none;border-bottom:2px solid var(--c-border-2);border-radius:0;padding-left:0;background:transparent;" />
+                <div class="form-group grow">
+                  <label class="label">Epic Title</label>
+                  <input class="input" bind:value={epics[i].title} placeholder="Epic Title" style="font-weight:500;" />
                 </div>
               </div>
               {#if epics.length > 1}
-                <button class="btn-icon" style="color:var(--c-danger);" onclick={() => removeEpic(i)}>🗑</button>
+                <button type="button" class="btn-icon danger" onclick={() => removeEpic(i)} aria-label="Remove" title="Remove"><Icon name="trash" /></button>
               {/if}
             </div>
             <div class="form-group">
@@ -311,28 +303,23 @@
             </div>
           </div>
         {/each}
-        <button
-          style="width:100%;padding:12px;border:2px dashed var(--c-border-2);border-radius:var(--r);background:none;cursor:pointer;color:var(--c-primary);font-size:14px;font-family:inherit;transition:all 150ms ease;"
-          onmouseover={e => (e.currentTarget as HTMLElement).style.borderColor='var(--c-primary)'}
-          onmouseout={e => (e.currentTarget as HTMLElement).style.borderColor='var(--c-border-2)'}
-          onclick={addEpic}
-        >+ Add Another Epic</button>
+        <button type="button" class="btn-add" onclick={addEpic}><Icon name="plus" size={14} /> Add epic</button>
       </div>
     </div>
   {:else}
-    <!-- Retro: Feedback & Learnings -->
+    <!-- Retro: Feedback & learnings -->
     <div class="card">
       <div class="card-header">
-        <div class="flex items-center gap-2"><span>💬</span><h2 class="font-semibold">Feedback & Learnings</h2></div>
-        <button class="btn btn-ghost btn-sm" onclick={addFeedback}>+ Add Item</button>
+        <h2>Feedback & learnings</h2>
+        <button class="btn btn-ghost btn-sm" onclick={addFeedback}><Icon name="plus" size={14} /> Add item</button>
       </div>
-      <div class="card-body" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="card-body stack" style="gap:8px;">
         {#each retroFeedback as f, i (i)}
           <div class="flex gap-2 items-start">
             <span class="text-xs font-semibold text-muted" style="width:18px;text-align:right;padding-top:9px;">{i+1}</span>
             <textarea class="input grow" bind:value={retroFeedback[i]} placeholder="What went well, what can be improved, action items…" rows="2"></textarea>
             {#if retroFeedback.length > 1}
-              <button class="btn-icon" style="color:var(--c-danger);margin-top:4px;" onclick={() => removeFeedback(i)}>✕</button>
+              <button type="button" class="btn-icon danger" onclick={() => removeFeedback(i)} aria-label="Remove" title="Remove"><Icon name="x" /></button>
             {/if}
           </div>
         {/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '$lib/components/Icon.svelte';
   import type { UserJourney, UserJourneyItem } from '$lib/api';
 
   let { journey, jiraURL = '' }: { journey: UserJourney; jiraURL?: string } = $props();
@@ -57,22 +58,18 @@
 
 <div style="display:flex; flex-direction:column; gap:16px;">
   <p class="text-sm">
-    <strong>{journey.totals.logged_count}</strong> items logged on ({journey.totals.hours_logged}h) &bull;
+    <strong>{journey.totals.logged_count}</strong> items logged on ({journey.totals.hours_logged}h) ·
     <strong>{journey.totals.completed_count}</strong> assigned and done ({journey.totals.completed_story_points} SP)
-    <span class="text-muted">&bull; {journey.start_date} to {journey.end_date}</span>
+    <span class="text-muted">· {journey.start_date} to {journey.end_date}</span>
   </p>
 
-  <div class="flex gap-2">
-    {#each [['all', 'All'], ['logged', 'Logged'], ['completed', 'Assigned & done']] as [value, label]}
-      <button
-        class="btn btn-sm {filter === value ? 'btn-primary' : 'btn-secondary'}"
-        aria-pressed={filter === value}
-        onclick={() => (filter = value as typeof filter)}
-      >{label}</button>
-    {/each}
-    <button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick={exportCSV} disabled={shown.length === 0}>
-      Export CSV
-    </button>
+  <div class="flex items-center justify-between wrap gap-3">
+    <div class="segmented">
+      {#each [['all', 'All'], ['logged', 'Logged'], ['completed', 'Assigned & done']] as [value, label]}
+        <button type="button" class:active={filter === value} aria-pressed={filter === value} onclick={() => (filter = value as typeof filter)}>{label}</button>
+      {/each}
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" onclick={exportCSV} disabled={shown.length === 0}><Icon name="download" size={14} /> Export CSV</button>
   </div>
 
   {#each months as [month, items] (month)}
@@ -92,7 +89,7 @@
                   {item.issue_type}{#if !item.assigned_to_me} · assigned to {item.assignee_name || 'nobody'}{/if}
                 </div>
               </td>
-              <td><span class="badge {item.status_category_key === 'done' ? 'badge-success' : 'badge-default'}">{item.status}</span></td>
+              <td><span class="badge {item.status_category_key === 'done' ? 'badge-success' : ''}">{item.status}</span></td>
               <td>{item.story_points || '–'}</td>
               <td>{item.last_logged_date ? `${item.hours_logged}h` : '–'}</td>
               <td style="white-space:nowrap;">{item.completed_date || '–'}</td>

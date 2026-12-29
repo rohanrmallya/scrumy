@@ -3,6 +3,9 @@
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { user, checkUser, logout } from '$lib/auth';
+  import { theme, setTheme, watchSystemTheme } from '$lib/theme';
+  import Avatar from '$lib/components/Avatar.svelte';
+  import Icon from '$lib/components/Icon.svelte';
 
   let { children } = $props();
 
@@ -27,6 +30,7 @@
 
   onMount(() => {
     checkUser();
+    return watchSystemTheme();
   });
 
   async function handleLogout() {
@@ -40,10 +44,20 @@
 <div class="page-shell">
   <nav class="navbar">
     <a href="/" class="navbar-brand" title="All teams">
-      <div class="logo-icon">S</div>
+      <span class="logo-icon">S</span>
       Scrumy
     </a>
-    <div style="flex:1"></div>
+    <div class="grow"></div>
+
+    <button
+      type="button"
+      class="btn-icon"
+      aria-label="Switch to {$theme === 'dark' ? 'light' : 'dark'} mode"
+      title="Switch to {$theme === 'dark' ? 'light' : 'dark'} mode"
+      onclick={() => setTheme($theme === 'dark' ? 'light' : 'dark')}
+    >
+      <Icon name={$theme === 'dark' ? 'sun' : 'moon'} size={16} />
+    </button>
 
     {#if $user}
       <div class="user-menu" bind:this={menuEl}>
@@ -54,32 +68,31 @@
           aria-controls="user-menu-panel"
           onclick={() => (menuOpen = !menuOpen)}
         >
-          Hi, {$user.username}
-          <span aria-hidden="true">▾</span>
+          <Avatar name={$user.username} small />
+          {$user.username}
+          <Icon name="chevron-down" size={13} />
         </button>
         {#if menuOpen}
-          <div class="user-menu-panel card" id="user-menu-panel">
+          <div class="user-menu-panel" id="user-menu-panel">
             {#if $user.role === 'admin'}
-              <a href="/admin/users" class="btn btn-ghost btn-sm" onclick={() => (menuOpen = false)}>Users</a>
+              <a href="/admin/users" class="btn btn-ghost btn-sm" onclick={() => (menuOpen = false)}>Admin console</a>
             {/if}
             <a href="/change-password" class="btn btn-ghost btn-sm" onclick={() => (menuOpen = false)}>Change password</a>
-            <button class="btn btn-ghost btn-sm" onclick={handleLogout}>Logout</button>
+            <button class="btn btn-ghost btn-sm" onclick={handleLogout}>Log out</button>
           </div>
         {/if}
       </div>
     {:else}
-      <a href="/login" class="btn btn-ghost btn-sm">Login</a>
+      <a href="/login" class="btn btn-ghost btn-sm">Log in</a>
     {/if}
   </nav>
-  <main style="flex:1">
+  <main class="grow">
     {@render children()}
   </main>
 </div>
 
 <style>
-  .user-menu {
-    position: relative;
-  }
+  .user-menu { position: relative; }
   .user-menu-panel {
     position: absolute;
     top: calc(100% + var(--sp-2));
@@ -88,10 +101,10 @@
     padding: var(--sp-1);
     display: flex;
     flex-direction: column;
-    box-shadow: var(--shadow-lg);
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-pop);
   }
-  .user-menu-panel .btn {
-    width: 100%;
-    justify-content: flex-start;
-  }
+  .user-menu-panel .btn { width: 100%; justify-content: flex-start; }
 </style>

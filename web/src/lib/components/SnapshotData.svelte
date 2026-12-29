@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { api, type PreviousData } from '$lib/api';
   import { aggregateSnapshots } from '$lib/snapshots';
   import Modal from './Modal.svelte';
@@ -40,11 +41,11 @@
   }
 </script>
 
-<button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>Import from Snapshots</button>
+<button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>Import from snapshots</button>
 
 {#if open}
   <Modal title="Import data from snapshots" hint="Select one or more snapshots. Their totals are combined." onclose={() => (open = false)}>
-    {#if error}<p style="color:var(--c-danger);font-size:13px;">⚠️ {error}</p>{/if}
+    {#if error}<Alert>{error}</Alert>{/if}
     <SnapshotChecklist {teamID} bind:selectedIDs />
 
     {#snippet footer()}

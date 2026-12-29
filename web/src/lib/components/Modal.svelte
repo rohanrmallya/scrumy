@@ -1,77 +1,73 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
 
-  let { title, hint, onclose, children, footer }: {
+  let { title, hint, width = 520, onclose, children, footer }: {
     title: string;
-    hint: string;
+    hint?: string;
+    width?: number;
     onclose: () => void;
     children: Snippet;
-    footer: Snippet;
+    footer?: Snippet;
   } = $props();
+
+  let dialog: HTMLDialogElement;
+
+  // A native modal dialog gives us focus trapping, Escape and an inert page for free.
+  // Start in the first field rather than on the close button.
+  onMount(() => {
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>('.dialog-body :is(input, select, textarea):not(:disabled)')?.focus();
+  });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
-
-<div
-  class="overlay"
-  role="dialog"
-  aria-modal="true"
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<dialog
+  bind:this={dialog}
   aria-label={title}
-  tabindex="-1"
-  onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}
-  onkeydown={() => {}}
+  style="width:{width}px;"
+  oncancel={(e) => { e.preventDefault(); onclose(); }}
+  onmousedown={(e) => { if (e.target === e.currentTarget) onclose(); }}
 >
   <div class="dialog">
     <div class="dialog-header">
       <div>
-        <h3 class="font-semibold">{title}</h3>
-        <p class="text-muted" style="font-size:12px;">{hint}</p>
+        <h3>{title}</h3>
+        {#if hint}<p>{hint}</p>{/if}
       </div>
-      <button type="button" class="btn-icon" aria-label="Close" onclick={onclose}>✕</button>
+      <button type="button" class="btn-icon" aria-label="Close" onclick={onclose}><Icon name="x" /></button>
     </div>
     <div class="dialog-body">{@render children()}</div>
-    <div class="dialog-footer">{@render footer()}</div>
+    {#if footer}<div class="dialog-footer">{@render footer()}</div>{/if}
   </div>
-</div>
+</dialog>
 
 <style>
-  .overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgba(0, 0, 0, 0.55);
-  }
-  .dialog {
-    display: flex;
-    flex-direction: column;
-    width: 640px;
-    max-width: 100%;
-    max-height: 85vh;
+  dialog {
+    margin: auto;
+    max-width: calc(100vw - 32px);
+    max-height: 88vh;
+    padding: 0;
+    color: var(--c-text);
     background: var(--c-surface);
     border: 1px solid var(--c-border);
     border-radius: 12px;
-    box-shadow: var(--shadow-xl);
-    text-transform: none;
-    letter-spacing: 0;
-    font-weight: normal;
+    font-size: 14px;
+    font-weight: 400;
+    overflow: hidden;
   }
-  .dialog-header, .dialog-footer {
+  dialog::backdrop { background: var(--c-overlay); }
+  .dialog { display: flex; flex-direction: column; max-height: calc(88vh - 2px); }
+  .dialog-header { display: flex; justify-content: space-between; gap: 12px; padding: 18px 14px 0 20px; }
+  .dialog-header h3 { font-size: 16px; font-weight: 600; }
+  .dialog-header p { font-size: 13px; color: var(--c-text-2); }
+  .dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; overflow-y: auto; }
+  .dialog-footer {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
+    align-items: center;
     gap: 8px;
-    padding: 14px 20px;
-  }
-  .dialog-header { border-bottom: 1px solid var(--c-border); }
-  .dialog-footer { justify-content: flex-end; border-top: 1px solid var(--c-border); }
-  .dialog-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px 20px;
-    overflow-y: auto;
+    padding: 12px 20px;
+    border-top: 1px solid var(--c-border);
   }
 </style>

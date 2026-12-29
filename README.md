@@ -65,7 +65,7 @@ Sprint planning and retrospectives are often plagued by manual effort and guessw
 
 - **Backend**: Go (Go 1.21+), `go-chi` (lightweight router), SQLite (using `go-sqlite3` in WAL mode for single-writer efficiency), and static file embedding.
 - **Frontend**: Svelte 5 (reactive states and derived computations), SvelteKit (configured with static adapter for SPA routing), TypeScript, and Vite.
-- **Design & Styling**: Custom Vanilla CSS with responsive variables, glassmorphic blur overlays, hover state transitions, and dark/light modes.
+- **Design & Styling**: Flat, minimal vanilla CSS built on colour tokens (`web/src/app.css`), with light and dark themes that follow the system until you choose one.
 
 ---
 

@@ -1,7 +1,7 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { api } from '$lib/api';
   import { user } from '$lib/auth';
-  import { goto } from '$app/navigation';
 
   let currentPassword = $state('');
   let newPassword = $state('');
@@ -42,77 +42,27 @@
 </svelte:head>
 
 <div class="auth-page fade-in">
-  <div class="card" style="width: 100%; max-width: 400px;">
-    <div class="card-header">
-      <h2 class="text-xl font-bold">Change password</h2>
+  <h1>Change password</h1>
+  {#if !$user}
+    <p class="text-muted">Please <a href="/login" class="link">log in</a> to change your password.</p>
+  {:else}
+  <form onsubmit={handleSubmit}>
+    <div class="form-group">
+      <label for="current" class="label">Current password</label>
+      <input type="password" id="current" bind:value={currentPassword} class="input" required autocomplete="current-password" />
     </div>
-    <div class="card-body">
-      {#if !$user}
-        <p class="text-sm text-muted">
-          Please <a href="/login" class="link">log in</a> to change your password.
-        </p>
-      {:else}
-        <form onsubmit={handleSubmit} class="space-y-4">
-          <div>
-            <label for="current" class="label">Current password</label>
-            <input
-              type="password"
-              id="current"
-              bind:value={currentPassword}
-              class="input"
-              required
-              placeholder="Enter current password"
-              autocomplete="current-password"
-            />
-          </div>
-          <div>
-            <label for="new" class="label">New password</label>
-            <input
-              type="password"
-              id="new"
-              bind:value={newPassword}
-              class="input"
-              required
-              placeholder="Enter new password"
-              autocomplete="new-password"
-            />
-          </div>
-          <div>
-            <label for="confirm" class="label">Confirm new password</label>
-            <input
-              type="password"
-              id="confirm"
-              bind:value={confirmPassword}
-              class="input"
-              required
-              placeholder="Confirm new password"
-              autocomplete="new-password"
-            />
-          </div>
-          {#if error}
-            <div class="text-error text-sm">{error}</div>
-          {/if}
-          {#if success}
-            <div class="text-sm" style="color: var(--c-success);">{success}</div>
-          {/if}
-          <button type="submit" class="btn btn-primary w-full" disabled={loading}>
-            {loading ? 'Updating…' : 'Update password'}
-          </button>
-        </form>
-      {/if}
+    <div class="form-group">
+      <label for="new" class="label">New password</label>
+      <input type="password" id="new" bind:value={newPassword} class="input" required autocomplete="new-password" />
     </div>
-    <div class="card-footer text-center">
-      <button class="btn btn-ghost btn-sm" onclick={() => goto('/')}>← Back</button>
+    <div class="form-group">
+      <label for="confirm" class="label">Confirm new password</label>
+      <input type="password" id="confirm" bind:value={confirmPassword} class="input" required autocomplete="new-password" />
     </div>
-  </div>
+    {#if error}<Alert>{error}</Alert>{/if}
+    {#if success}<Alert tone="success">{success}</Alert>{/if}
+    <button type="submit" class="btn btn-primary w-full" disabled={loading}>{loading ? 'Updating…' : 'Update password'}</button>
+  </form>
+  {/if}
+  <p class="foot"><a href="/" class="link">Back to teams</a></p>
 </div>
-
-<style>
-  .auth-page {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: calc(100vh - 100px);
-    padding: 20px;
-  }
-</style>

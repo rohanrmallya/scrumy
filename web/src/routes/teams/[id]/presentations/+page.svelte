@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
+  import Icon from '$lib/components/Icon.svelte';
+  import SearchInput from '$lib/components/SearchInput.svelte';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { api, type Presentation, type Team } from '$lib/api';
@@ -87,214 +90,79 @@
   <title>Presentations – Scrumy</title>
 </svelte:head>
 
-<div class="page-content fade-in">
-  <!-- Back Link -->
-  <div style="margin-bottom: 20px;">
-    <a href="/teams/{teamID}" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:6px;">
-      ← Back to Team Workspace
-    </a>
-  </div>
-
+<div class="page-content narrow fade-in">
   {#if loading}
-    <div class="flex items-center gap-3" style="padding:40px 0">
-      <span class="spinner"></span>
-      <span class="text-muted">Loading presentations…</span>
-    </div>
+    <div class="loading"><span class="spinner"></span> Loading presentations…</div>
   {:else if error}
-    <div class="badge badge-danger" style="padding:12px 20px; border-radius:8px; font-size:14px; text-transform:none; letter-spacing:0; font-weight:400;">
-      ⚠️ {error}
-    </div>
+    <Alert>{error}</Alert>
   {:else if team}
-    <!-- Title & Description -->
-    <div style="margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+    <a href="/teams/{teamID}" class="back-link"><Icon name="arrow-left" size={14} /> {team.name}</a>
+    <div class="page-header">
       <div>
-        <h1 class="text-2xl font-bold">🎤 Presentations</h1>
-        <p class="text-sm text-muted" style="margin-top: 4px;">
-          Browse, filter, and view presentations created for <strong>{team.name}</strong>.
-        </p>
+        <h1 class="text-2xl font-semibold">Presentations</h1>
+        <p>Sprint kickoffs and retros, ready to present.</p>
       </div>
       {#if team.is_admin}
         <div class="flex gap-2">
-          <a href="/teams/{teamID}/presentations/new?type=intro" class="btn btn-secondary btn-sm">+ Intro</a>
-          <a href="/teams/{teamID}/presentations/new?type=retro" class="btn btn-secondary btn-sm">+ Retro</a>
+          <a href="/teams/{teamID}/presentations/new?type=intro" class="btn btn-secondary"><Icon name="plus" /> Intro</a>
+          <a href="/teams/{teamID}/presentations/new?type=retro" class="btn btn-secondary"><Icon name="plus" /> Retro</a>
         </div>
       {/if}
     </div>
 
-    <!-- Filters Panel -->
-    <div class="card" style="margin-bottom: 24px; padding: 20px;">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; align-items: flex-end;">
-        <div class="form-group" style="margin-bottom: 0;">
-          <label class="label" style="font-size: 11px; margin-bottom: 6px;">Search Title / Sprint</label>
-          <input
-            class="input"
-            type="text"
-            placeholder="e.g. Sprint 24"
-            bind:value={searchQuery}
-            style="padding: 8px; font-size: 13px;"
-          />
-        </div>
-
-        <div class="form-group" style="margin-bottom: 0;">
-          <label class="label" style="font-size: 11px; margin-bottom: 6px;">Filter by Type</label>
-          <select class="input" bind:value={typeFilter} style="padding: 8px; font-size: 13px; height: 38px;">
-            <option value="">All Types</option>
-            <option value="intro">Sprint Intro</option>
-            <option value="retro">Sprint Retro</option>
-          </select>
-        </div>
-
-        <div class="form-group" style="margin-bottom: 0;">
-          <label class="label" style="font-size: 11px; margin-bottom: 6px;">Filter by Status</label>
-          <select class="input" bind:value={statusFilter} style="padding: 8px; font-size: 13px; height: 38px;">
-            <option value="">All Statuses</option>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-          </select>
-        </div>
-
-        <div style="display: flex; gap: 8px;">
-          {#if searchQuery || typeFilter || statusFilter}
-            <button class="btn btn-secondary btn-sm" onclick={clearFilters} style="flex: 1; justify-content: center; height: 38px;">
-              Clear Filters
-            </button>
-          {/if}
-        </div>
-      </div>
+    <div class="filters">
+      <SearchInput bind:value={searchQuery} placeholder="Search by title or sprint" />
+      <select class="input" aria-label="Type" bind:value={typeFilter}>
+        <option value="">Any type</option>
+        <option value="intro">Sprint intro</option>
+        <option value="retro">Sprint retro</option>
+      </select>
+      <select class="input" aria-label="Status" bind:value={statusFilter}>
+        <option value="">Any status</option>
+        <option value="draft">Draft</option>
+        <option value="published">Published</option>
+      </select>
     </div>
 
-    <!-- Presentations List Section -->
-    <div class="card" style="overflow: hidden;">
-      <div class="card-header flex justify-between items-center" style="padding: 16px 20px;">
-        <h2 class="font-semibold" style="font-size: 15px;">
-          {#if filteredPresentations.length === presentations.length}
-            All Presentations ({presentations.length})
-          {:else}
-            Filtered Presentations ({filteredPresentations.length} of {presentations.length})
-          {/if}
-        </h2>
-      </div>
-
-      <div>
-        {#if filteredPresentations.length === 0}
-          <div class="empty-state" style="padding: 40px; text-align: center;">
-            <p style="font-size: 15px; color: var(--c-text-2);">No presentations match your filter criteria.</p>
-            {#if searchQuery || typeFilter || statusFilter}
-              <button class="btn btn-secondary btn-sm" onclick={clearFilters} style="margin-top: 12px;">
-                Reset Filters
-              </button>
+    <div class="card clip">
+      {#each filteredPresentations as pres (pres.id)}
+        {@const published = pres.status === 'published'}
+        <div class="row">
+          <div class="row-main">
+            {#if published}
+              <a class="row-title" href="/teams/{teamID}/presentations/{pres.id}/view">{pres.title}</a>
+            {:else if team.is_admin}
+              <a class="row-title" href="/teams/{teamID}/presentations/{pres.id}/edit">{pres.title}</a>
+            {:else}
+              <span class="row-title">{pres.title}</span>
+            {/if}
+            <div class="row-meta">
+              <span class="badge {pres.type === 'intro' ? 'badge-primary' : 'badge-purple'}">{pres.type === 'intro' ? 'Intro' : 'Retro'}</span>
+              <span class="cap">{pres.status}</span>
+              {#if pres.sprint_name}<span>{pres.sprint_name}</span>{/if}
+              <span>Updated {formatRelDate(pres.updated_at)}</span>
+            </div>
+          </div>
+          <div class="row-actions">
+            {#if published}
+              <a href="/teams/{teamID}/presentations/{pres.id}/view" class="btn btn-secondary btn-sm" style="margin-right:6px;"><Icon name="play" size={13} /> Present</a>
+            {/if}
+            {#if team.is_admin}
+              <a class="btn-icon" href="/teams/{teamID}/presentations/{pres.id}/edit" aria-label="Edit {pres.title}" title="Edit"><Icon name="pencil" /></a>
+              <button class="btn-icon danger" onclick={() => deletePres(pres.id)} aria-label="Delete {pres.title}" title="Delete"><Icon name="trash" /></button>
             {/if}
           </div>
-        {:else}
-          {#each filteredPresentations as pres (pres.id)}
-            <div
-              style="display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid var(--c-border); transition:background 150ms ease;"
-              onmouseover={e => (e.currentTarget as HTMLElement).style.background = 'var(--c-bg)'}
-              onmouseout={e => (e.currentTarget as HTMLElement).style.background = ''}
-            >
-              <div style="display:flex; align-items:center; gap:14px; flex: 1; min-width: 0; margin-right: 16px;">
-                <!-- Type icon and play trigger -->
-                {#if pres.status === 'published'}
-                  <a
-                    href="/teams/{teamID}/presentations/{pres.id}/view"
-                    style="width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:bold; transition:transform 100ms ease;"
-                    class="play-btn {pres.type === 'intro' ? 'intro-play' : 'retro-play'}"
-                    title="Play Presentation"
-                  >
-                    ▶
-                  </a>
-                {:else}
-                  <div
-                    style="width:36px; height:36px; background:var(--c-surface-2); border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--c-text-3); font-size:14px;"
-                    title="Draft"
-                  >
-                    ✎
-                  </div>
-                {/if}
-
-                <div style="flex:1; min-width: 0;">
-                  <span style="font-weight: 600; font-size: 15px; display: block; margin-bottom: 2px;">
-                    {pres.title}
-                  </span>
-                  <div class="flex items-center gap-2 text-xs text-muted" style="flex-wrap: wrap;">
-                    <span class="badge badge-type {pres.type === 'intro' ? 'badge-intro' : 'badge-retro'}">
-                      {pres.type === 'intro' ? 'Sprint Intro' : 'Sprint Retro'}
-                    </span>
-                    <span>•</span>
-                    <span style="text-transform: capitalize;">{pres.status}</span>
-                    <span>•</span>
-                    {#if pres.sprint_name}
-                      <span>Sprint: <strong>{pres.sprint_name}</strong></span>
-                      <span>•</span>
-                    {/if}
-                    <span>🕒 Updated {formatRelDate(pres.updated_at)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex gap-2">
-                {#if pres.status === 'published'}
-                  <a href="/teams/{teamID}/presentations/{pres.id}/view" class="btn btn-secondary btn-sm">
-                    View
-                  </a>
-                {/if}
-                {#if team.is_admin}
-                  <a href="/teams/{teamID}/presentations/{pres.id}/edit" class="btn btn-secondary btn-sm">
-                    Edit
-                  </a>
-                  <button
-                    class="btn btn-danger btn-sm btn-icon"
-                    style="color: var(--c-danger); width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
-                    onclick={() => deletePres(pres.id)}
-                    title="Delete Presentation"
-                  >
-                    ✕
-                  </button>
-                {/if}
-              </div>
-            </div>
-          {/each}
-        {/if}
-      </div>
+        </div>
+      {:else}
+        <div class="empty-state">
+          {#if searchQuery || typeFilter || statusFilter}
+            <p>No presentations match these filters.</p>
+            <button class="btn btn-secondary btn-sm" onclick={clearFilters}>Clear filters</button>
+          {:else}
+            <p>No presentations yet.</p>
+          {/if}
+        </div>
+      {/each}
     </div>
   {/if}
 </div>
-
-<style>
-  .play-btn:hover {
-    transform: scale(1.05);
-  }
-  .intro-play {
-    background: var(--c-primary-lt);
-    color: var(--c-primary);
-  }
-  .retro-play {
-    background: var(--c-purple-lt);
-    color: var(--c-purple);
-  }
-  .badge-type {
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-weight: 500;
-  }
-  .badge-intro {
-    background: var(--c-primary-lt);
-    color: var(--c-primary);
-  }
-  .badge-retro {
-    background: var(--c-purple-lt);
-    color: var(--c-purple);
-  }
-  .spinner {
-    width: 20px;
-    height: 20px;
-    border: 2px solid var(--c-border);
-    border-top-color: var(--c-primary);
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-  }
-  @keyframes spin {
-    to { transform: rotate(360deg); }
-  }
-</style>

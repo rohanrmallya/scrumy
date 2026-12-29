@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { api } from '$lib/api';
   import { checkUser } from '$lib/auth';
   import { goto } from '$app/navigation';
@@ -24,57 +25,23 @@
   }
 </script>
 
-<div class="auth-page fade-in">
-  <div class="card" style="width: 100%; max-width: 400px;">
-    <div class="card-header">
-      <h2 class="text-xl font-bold">Login</h2>
-    </div>
-    <div class="card-body">
-      <form onsubmit={handleSubmit} class="space-y-4">
-        <div>
-          <label for="username" class="label">Username</label>
-          <input
-            type="text"
-            id="username"
-            bind:value={username}
-            class="input"
-            required
-            placeholder="Enter username"
-          />
-        </div>
-        <div>
-          <label for="password" class="label">Password</label>
-          <input
-            type="password"
-            id="password"
-            bind:value={password}
-            class="input"
-            required
-            placeholder="Enter password"
-          />
-        </div>
-        {#if error}
-          <div class="text-error text-sm">{error}</div>
-        {/if}
-        <button type="submit" class="btn btn-primary w-full" disabled={loading}>
-          {loading ? 'Logging in...' : 'Login'}
-        </button>
-      </form>
-    </div>
-    <div class="card-footer text-center">
-      <p class="text-sm text-muted">
-        Don't have an account? <a href="/register" class="link">Register</a>
-      </p>
-    </div>
-  </div>
-</div>
+<svelte:head>
+  <title>Log in – Scrumy</title>
+</svelte:head>
 
-<style>
-  .auth-page {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: calc(100vh - 100px); /* Adjust based on navbar height */
-    padding: 20px;
-  }
-</style>
+<div class="auth-page fade-in">
+  <h1>Log in to Scrumy</h1>
+  <form onsubmit={handleSubmit}>
+    <div class="form-group">
+      <label for="username" class="label">Username</label>
+      <input type="text" id="username" bind:value={username} class="input" required autocomplete="username" />
+    </div>
+    <div class="form-group">
+      <label for="password" class="label">Password</label>
+      <input type="password" id="password" bind:value={password} class="input" required autocomplete="current-password" />
+    </div>
+    {#if error}<Alert>{error}</Alert>{/if}
+    <button type="submit" class="btn btn-primary w-full" disabled={loading}>{loading ? 'Logging in…' : 'Log in'}</button>
+  </form>
+  <p class="foot">No account yet? <a href="/register" class="link">Register</a></p>
+</div>

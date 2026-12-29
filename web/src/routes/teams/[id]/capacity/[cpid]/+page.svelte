@@ -1,5 +1,8 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
+  import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/stores';
+  import { formatDay } from '$lib/format';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type CapacityPlan, type TeamMate, type TeamMember, type Sprint, type CapacitySummary } from '$lib/api';
@@ -276,36 +279,36 @@
 </svelte:head>
 
 <!-- Top bar -->
-<div style="background:var(--c-surface);border-bottom:1px solid var(--c-border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:56px;z-index:99;">
+<div class="editor-bar">
   <div class="flex items-center gap-3">
-    <a href="/teams/{teamID}" class="btn-icon" style="font-size:18px;" title="Back">←</a>
-    <h1 class="font-semibold" style="font-size:16px;">{isNew ? 'New Capacity Plan' : cp.name}</h1>
+    <a href="/teams/{teamID}" class="btn-icon" aria-label="Back to team" title="Back"><Icon name="arrow-left" /></a>
+    <h1>{isNew ? 'New Capacity Plan' : cp.name}</h1>
   </div>
   <div class="flex gap-2">
     <a href="/teams/{teamID}" class="btn btn-secondary">Cancel</a>
     {#if isNew}
       <button type="button" class="btn btn-primary" onclick={createAndContinue} disabled={saving || !cp.name.trim()}>
-        {saving ? 'Creating…' : 'Continue →'}
+        {saving ? 'Creating…' : 'Continue'}
       </button>
     {:else}
       <button type="button" class="btn btn-primary" onclick={finalize} disabled={saving}>
-        <span>✓</span> {saving ? 'Saving…' : 'Finalize Capacity Plan'}
+        {saving ? 'Saving…' : 'Finalize plan'}
       </button>
     {/if}
   </div>
 </div>
 
 {#if error}
-  <div style="padding:8px 24px;background:var(--c-danger-lt);color:var(--c-danger);font-size:13px;">⚠️ {error}</div>
+  <div class="editor-error"><Alert>{error}</Alert></div>
 {/if}
 
-<div style="max-width:1100px;margin:0 auto;padding:24px 24px 80px;display:flex;flex-direction:column;gap:20px;">
+<div class="editor-page wide fade-in">
 
   {#if isNew}
     <!-- Name + Velocity for new teams -->
-    <div class="card">
-      <div class="card-header"><h2 class="font-semibold">Capacity Plan Details</h2></div>
-      <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
+    <div class="card clip">
+      <div class="card-header"><h2>Plan details</h2></div>
+      <div class="card-body stack" style="gap:16px;">
         <div class="form-group">
           <label class="label" for="team-name">Capacity Plan Name</label>
           <input id="team-name" class="input" bind:value={cp.name} placeholder="e.g. Mid-Quarter Revision" />
@@ -337,27 +340,27 @@
       </div>
     </div>
   {:else if loading}
-    <div class="flex items-center gap-3" style="padding:40px 0"><span class="spinner"></span><span class="text-muted">Loading…</span></div>
+    <div class="loading editor-page"><span class="spinner"></span> Loading…</div>
   {:else}
     <!-- LEFT/RIGHT layout for edit mode -->
-    <div style="display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start;">
-      <div style="display:flex;flex-direction:column;gap:20px;">
+    <div class="plan-layout">
+      <div class="stack" style="gap:20px; min-width:0;">
 
         <!-- People Section -->
-        <div class="card">
+        <div class="card clip">
           <div class="card-header">
-            <h2 class="font-semibold">People</h2>
+            <h2>People</h2>
             <div class="flex gap-2">
               {#if missingMates.length > 0}
                 <button type="button" class="btn btn-ghost btn-sm" onclick={addAllTeamMates} disabled={addingMates}>
-                  {addingMates ? 'Adding…' : `+ Add All Team Mates (${missingMates.length})`}
+                  {addingMates ? 'Adding…' : `Add all team mates (${missingMates.length})`}
                 </button>
               {/if}
-              <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddMember = !showAddMember}>+ Add Person</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddMember = !showAddMember}><Icon name="plus" size={14} /> Add person</button>
             </div>
           </div>
           {#if showAddMember}
-            <div style="padding:12px 20px;background:var(--c-bg);border-bottom:1px solid var(--c-border);display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="inline-form">
               <div class="form-group" style="flex:2;min-width:150px;">
                 <label class="label">Name</label>
                 <input class="input" bind:value={newMemberName} placeholder="e.g. Sarah Connor" />
@@ -396,15 +399,15 @@
                     <td>
                       <input
                         type="number"
-                        class="input"
-                        style="width:80px;text-align:center;"
+                        class="input input-sm right num"
+                        style="width:80px;"
                         value={m.utilization_pct}
                         min="0" max="100"
                         onchange={e => updateMemberUtil(m, Number((e.target as HTMLInputElement).value))}
                       />
                     </td>
                     <td>
-                      <button class="btn-icon" style="color:var(--c-danger);font-size:13px;" onclick={() => deleteMember(m.id)} title="Remove">✕</button>
+                      <button type="button" class="btn-icon danger" onclick={() => deleteMember(m.id)} aria-label="Remove" title="Remove"><Icon name="x" /></button>
                     </td>
                   </tr>
                 {/each}
@@ -413,15 +416,15 @@
           </table>
         </div>
 
-        <!-- Sprints & Leaves -->
-        <div class="card">
+        <!-- Sprints & leaves -->
+        <div class="card clip">
           <div class="card-header">
-            <h2 class="font-semibold">Sprints & Leaves</h2>
-            <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddSprint = !showAddSprint}>+ Add Sprint</button>
+            <h2>Sprints & leaves</h2>
+            <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddSprint = !showAddSprint}><Icon name="plus" size={14} /> Add sprint</button>
           </div>
 
           {#if showAddSprint}
-            <div style="padding:12px 20px;background:var(--c-bg);border-bottom:1px solid var(--c-border);display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="inline-form">
               <div class="form-group" style="flex:1;min-width:140px;">
                 <label class="label">Sprint Name (optional)</label>
                 <input class="input" bind:value={newSprintName} placeholder="Sprint 24" />
@@ -446,20 +449,20 @@
               <div class="empty-state"><p>No sprints yet. Add a sprint above.</p></div>
             {:else}
               {#each cp.sprints as sprint (sprint.id)}
-                <div style="border-bottom:1px solid var(--c-border);">
+                <div class="sprint">
                   {#if editingSprintId === sprint.id}
                     <!-- Edit sprint inline form -->
-                    <div style="padding:14px 20px;background:var(--c-bg);display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+                    <div class="inline-form">
                       <div class="form-group" style="flex:1;min-width:140px;margin-bottom:0;">
-                        <label class="label" style="font-size:11px;margin-bottom:4px;">Sprint Name</label>
+                        <label class="label">Sprint Name</label>
                         <input class="input" bind:value={editSprintName} placeholder="e.g. Sprint 24" />
                       </div>
                       <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" style="font-size:11px;margin-bottom:4px;">Start Date</label>
+                        <label class="label">Start Date</label>
                         <input type="date" class="input" bind:value={editSprintStart} />
                       </div>
                       <div class="form-group" style="margin-bottom:0;">
-                        <label class="label" style="font-size:11px;margin-bottom:4px;">End Date</label>
+                        <label class="label">End Date</label>
                         <input type="date" class="input" bind:value={editSprintEnd} />
                       </div>
                       <div class="flex gap-2">
@@ -474,32 +477,24 @@
                     <div
                       role="button"
                       tabindex="0"
-                      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:14px 20px;cursor:pointer;user-select:none;"
+                      class="sprint-head"
                       onclick={() => toggleSprint(sprint.id)}
                       onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSprint(sprint.id); } }}
                     >
                       <div class="flex items-center gap-3">
-                        <span style="font-size:13px;color:var(--c-text-3);transition:transform 200ms ease;transform:rotate({expandedSprints.has(sprint.id) ? '0' : '-90'}deg)">▾</span>
-                        <span class="font-semibold" style="font-size:16px;">{sprint.name}</span>
+                        <span class="chevron" class:open={expandedSprints.has(sprint.id)}><Icon name="chevron-right" /></span>
+                        <span class="font-medium">{sprint.name}</span>
                       </div>
                       <div class="flex items-center gap-3">
-                        <span class="text-sm text-muted">Start: {sprint.start_date} · End: {sprint.end_date}</span>
-                        <button
-                          type="button"
-                          class="btn btn-ghost btn-sm"
-                          style="font-size:12px;padding:2px 8px;"
-                          onclick={(e) => startEditSprint(sprint, e)}
-                          title="Edit Sprint"
-                        >
-                          ✎ Edit
-                        </button>
+                        <span class="text-sm text-muted">{formatDay(sprint.start_date)} – {formatDay(sprint.end_date)}</span>
+                        <button type="button" class="btn-icon" onclick={(e) => startEditSprint(sprint, e)} aria-label="Edit {sprint.name}" title="Edit"><Icon name="pencil" /></button>
                       </div>
                     </div>
                   {/if}
 
                   {#if expandedSprints.has(sprint.id)}
-                    <div style="padding:0 20px 16px;">
-                      <table class="table" style="background:var(--c-bg);border-radius:var(--r-sm);overflow:hidden;">
+                    <div style="padding:0 0 16px;">
+                      <table class="table" >
                         <thead>
                           <tr>
                             <th>Name</th>
@@ -516,8 +511,8 @@
                                 <td style="text-align:right;">
                                   <input
                                     type="number"
-                                    class="input"
-                                    style="width:80px;text-align:center;"
+                                    class="input input-sm right num"
+                                    style="width:80px;"
                                     value={getLeave(sprint, m.id)}
                                     min="0" step="0.5"
                                     onchange={e => upsertLeave(sprint.id, m.id, Number((e.target as HTMLInputElement).value))}
@@ -528,11 +523,8 @@
                           {/if}
                         </tbody>
                       </table>
-                      <div class="flex justify-end gap-2" style="margin-top:8px;">
-                        {#if editingSprintId !== sprint.id}
-                          <button type="button" class="btn btn-secondary btn-sm" onclick={(e) => startEditSprint(sprint, e)}>Edit Sprint</button>
-                        {/if}
-                        <button type="button" class="btn btn-danger btn-sm" onclick={() => deleteSprint(sprint.id)}>Remove Sprint</button>
+                      <div class="flex justify-end gap-2" style="padding:12px 20px 0;">
+                        <button type="button" class="btn btn-danger btn-sm" onclick={() => deleteSprint(sprint.id)}>Remove sprint</button>
                       </div>
                     </div>
                   {/if}
@@ -542,25 +534,25 @@
           </div>
         </div>
 
-        <!-- Output Summary -->
+        <!-- Summary -->
         {#if summary}
-          <div class="card">
+          <div class="card clip">
             <div class="card-header">
-              <h2 class="font-semibold">Output Summary</h2>
-              <span class="badge badge-primary">LIVE CALC</span>
+              <h2>Summary</h2>
+              <span class="text-xs text-faint">Updates as you edit</span>
             </div>
             <div style="overflow-x:auto;">
               <table class="table">
                 <thead>
                   <tr>
                     <th>Sprint</th>
-                    <th>Gross Person Days</th>
+                    <th>Gross days</th>
                     <th>Leaves</th>
-                    <th>Net Person Days</th>
-                    <th>Loaded Person Days</th>
-                    <th>Target Story Points</th>
-                    <th>Thin Target</th>
-                    <th>Stretch Target</th>
+                    <th>Net days</th>
+                    <th>Loaded days</th>
+                    <th>Target SP</th>
+                    <th>Thin</th>
+                    <th>Stretch</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -571,19 +563,19 @@
                       <td>{ss.leaves}</td>
                       <td>{ss.net_person_days}</td>
                       <td>{ss.loaded_person_days}</td>
-                      <td style="color:var(--c-primary);font-weight:600;">{ss.target_sp}</td>
+                      <td class="text-primary font-semibold">{ss.target_sp}</td>
                       <td>{ss.thin_target}</td>
                       <td>{ss.stretch_target}</td>
                     </tr>
                   {/each}
                   {#if summary.totals}
                     <tr class="total-row">
-                      <td>TOTAL</td>
+                      <td>Total</td>
                       <td>{summary.totals.gross_person_days}</td>
                       <td>{summary.totals.leaves}</td>
                       <td>{summary.totals.net_person_days}</td>
                       <td>{summary.totals.loaded_person_days}</td>
-                      <td style="color:var(--c-primary);">{summary.totals.target_sp}</td>
+                      <td class="text-primary">{summary.totals.target_sp}</td>
                       <td>{summary.totals.thin_target}</td>
                       <td>{summary.totals.stretch_target}</td>
                     </tr>
@@ -596,10 +588,10 @@
 
       </div>
 
-      <!-- Velocity Parameters Sidebar -->
-      <div class="card" style="position:sticky;top:120px;">
-        <div class="card-header"><h2 class="font-semibold">Velocity Parameters</h2></div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
+      <!-- Velocity Sidebar -->
+      <div class="card velocity">
+        <div class="card-header"><h2>Velocity</h2></div>
+        <div class="card-body stack" style="gap:16px;">
           <div class="form-group">
             <label class="label" for="prhd">Avg. Productive Hours / Day</label>
             <input id="prhd" type="number" class="input" bind:value={cp.productive_hours} min="1" max="24" step="0.5" onchange={saveVelocity} />
@@ -628,3 +620,19 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+  .velocity { position: sticky; top: 128px; }
+  .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 20px; background: var(--c-bg); border-bottom: 1px solid var(--c-border); }
+  .sprint-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; cursor: pointer; user-select: none; }
+  .sprint-head:hover { background: var(--c-bg); }
+  .sprint-head:focus-visible { outline-offset: -2px; }
+  .sprint + .sprint { border-top: 1px solid var(--c-border); }
+  .chevron { display: inline-flex; color: var(--c-text-3); transition: transform var(--t); }
+  .chevron.open { transform: rotate(90deg); }
+  @media (max-width: 960px) {
+    .plan-layout { grid-template-columns: minmax(0, 1fr); }
+    .velocity { position: static; }
+  }
+</style>

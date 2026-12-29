@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { onMount } from 'svelte';
   import { api, type JiraSnapshot } from '$lib/api';
 
@@ -30,18 +31,18 @@
 {#if loading}
   <div class="flex items-center gap-3"><span class="spinner"></span><span class="text-muted">Loading…</span></div>
 {:else if error}
-  <p style="color:var(--c-danger);font-size:13px;">⚠️ {error}</p>
+  <Alert>{error}</Alert>
 {:else}
   {#each snapshots as s (s.id)}
-    <label class="flex items-center gap-3" style="font-size:14px;">
+    <label class="check gap-3">
       <input type="checkbox" value={s.id} bind:group={selectedIDs} />
-      <span class="grow font-semibold">{s.name}</span>
+      <span class="grow font-medium">{s.name}</span>
       <span class="text-muted" style="font-size:12px;">{s.all_worklogs ? 'All worklogs' : `${s.start_date} → ${s.end_date}`}</span>
     </label>
   {:else}
     <p class="text-muted" style="font-size:12px;">No snapshots yet for this team.</p>
   {/each}
   {#if overlapping}
-    <p style="font-size:12px;color:var(--c-warning);">The selected snapshots cover overlapping dates, so some hours may be counted twice.</p>
+    <p class="text-xs text-warning">The selected snapshots cover overlapping dates, so some hours may be counted twice.</p>
   {/if}
 {/if}

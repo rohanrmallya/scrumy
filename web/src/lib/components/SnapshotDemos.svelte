@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
+  import Icon from '$lib/components/Icon.svelte';
   import { api, type JiraIssue, type SnapshotDemo } from '$lib/api';
 
   let { teamID, snapshotID, demos = $bindable(), issues, jiraURL, isAdmin, onremove }: {
@@ -59,27 +61,27 @@
 
 {#snippet issueLink(key: string)}
   {#if jiraURL}
-    <a href="{jiraURL}/browse/{key}" target="_blank" class="text-primary" style="text-decoration:none;">{key}</a>
+    <a href="{jiraURL}/browse/{key}" target="_blank" class="text-primary" >{key}</a>
   {:else}
     {key}
   {/if}
 {/snippet}
 
 {#if error}
-  <div style="padding:8px 12px;background:var(--c-danger-lt);color:var(--c-danger);font-size:13px;">⚠️ {error}</div>
+  <Alert>{error}</Alert>
 {/if}
 
-<div class="card">
-  <div class="card-header"><h3 class="font-semibold text-sm">🎬 Demos ({demos.length})</h3></div>
+<div class="card clip">
+  <div class="card-header"><h3>Demos</h3></div>
   <div class="card-body" style="padding:0;overflow-x:auto;">
     {#if demos.length === 0}
-      <p class="text-xs text-muted empty">
-        No demos yet.{isAdmin ? ' Mark issues with “+ Demo” in the Issues tab.' : ''}
+      <p class="empty-state">
+        No demos yet.{isAdmin ? ' Mark issues with “Demo” in the Issues tab.' : ''}
       </p>
     {:else}
-      <table>
+      <table class="table">
         <thead>
-          <tr><th>Key</th><th>Summary</th><th>Date &amp; time</th>{#if isAdmin}<th></th>{/if}</tr>
+          <tr><th>Key</th><th>Summary</th><th>Date &amp; time</th>{#if isAdmin}<th><span class="sr">Actions</span></th>{/if}</tr>
         </thead>
         <tbody>
           {#each demos as d (d.issue_key)}
@@ -105,7 +107,7 @@
               </td>
               {#if isAdmin}
                 <td>
-                  <button type="button" class="btn-icon" aria-label="Remove {d.issue_key} from demos" onclick={() => onremove(d.issue_key)}>✕</button>
+                  <button type="button" class="btn-icon danger" aria-label="Remove {d.issue_key} from demos" onclick={() => onremove(d.issue_key)}><Icon name="x" /></button>
                 </td>
               {/if}
             </tr>
@@ -119,9 +121,9 @@
 {#if demos.length > 0}
   <div class="card">
     <div class="card-header">
-      <h3 class="font-semibold text-sm">🗓 Schedule</h3>
+      <h3>Schedule</h3>
       <button type="button" class="btn btn-secondary btn-sm" onclick={copySchedule} disabled={days.length === 0}>
-        {copied ? 'Copied ✓' : 'Copy schedule'}
+        {copied ? 'Copied' : 'Copy schedule'}
       </button>
     </div>
     <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
@@ -147,10 +149,6 @@
 {/if}
 
 <style>
-  table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
-  th, td { padding: 10px 16px; border-bottom: 1px solid var(--c-border); }
-  th { font-weight: 600; color: var(--c-text-3); background: var(--c-bg); }
   .key { font-weight: 600; white-space: nowrap; }
-  .empty { padding: 30px 16px; text-align: center; }
   .slot { display: flex; gap: 14px; padding: 6px 0; font-size: 13px; }
 </style>

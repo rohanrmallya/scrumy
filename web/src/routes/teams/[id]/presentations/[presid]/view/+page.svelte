@@ -111,7 +111,7 @@
   <div class="slide-controls" style="background: {pres?.template_id === 'minimalist' ? '#f3f4f6' : pres?.template_id === 'fire' ? '#1A0000' : 'rgba(0,0,0,0.5)'}; border-bottom: 1px solid {pres?.template_id === 'minimalist' ? '#e5e7eb' : pres?.template_id === 'fire' ? 'rgba(255,100,50,0.2)' : 'rgba(255,255,255,0.1)'}">
     <a href="/teams/{teamID}" style="color: {pres?.template_id === 'minimalist' ? '#4b5563' : pres?.template_id === 'fire' ? '#FF8C42' : 'rgba(255,255,255,0.6)'}; font-size:13px;text-decoration:none;">← Back</a>
     <div style="color: {pres?.template_id === 'minimalist' ? '#111827' : pres?.template_id === 'fire' ? '#FFAA00' : 'rgba(255,255,255,0.7)'}; font-size:13px;">{pres?.title} · {currentSlide + 1} / {slides.length}</div>
-    <button class="btn btn-ghost btn-sm" onclick={toggleFullscreen}>{fullscreen ? 'Exit' : '⛶ Fullscreen'}</button>
+    <button class="btn btn-ghost btn-sm" onclick={toggleFullscreen}>{fullscreen ? 'Exit' : 'Fullscreen'}</button>
   </div>
 
   <div class="slide-area">
@@ -128,13 +128,13 @@
   </div>
 
   <div class="slide-nav">
-    <button onclick={prev} disabled={currentSlide === 0} class="nav-btn">←</button>
+    <button onclick={prev} disabled={currentSlide === 0} class="nav-btn" aria-label="Previous slide">←</button>
     <div class="dots">
       {#each slides as _, i}
-        <button onclick={() => currentSlide = i} class="dot" class:active={i === currentSlide}></button>
+        <button onclick={() => currentSlide = i} class="dot" class:active={i === currentSlide} aria-label="Go to slide {i + 1}"></button>
       {/each}
     </div>
-    <button onclick={next} disabled={currentSlide === slides.length - 1} class="nav-btn">→</button>
+    <button onclick={next} disabled={currentSlide === slides.length - 1} class="nav-btn" aria-label="Next slide">→</button>
   </div>
 </div>
 {/if}

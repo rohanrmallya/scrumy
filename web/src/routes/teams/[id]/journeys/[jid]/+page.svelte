@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
+  import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -56,29 +58,29 @@
 </svelte:head>
 
 <div class="page-content fade-in">
-  <a href="/teams/{teamID}" class="text-sm text-muted">← Back to team</a>
+  <a href="/teams/{teamID}" class="back-link"><Icon name="arrow-left" size={14} /> Back to team</a>
 
   {#if error}
-    <p class="text-sm" style="color:var(--c-danger); margin-top:12px;" role="alert">⚠️ {error}</p>
+    <Alert>{error}</Alert>
   {/if}
 
   {#if loading}
-    <p class="text-sm text-muted" style="margin-top:12px;">Loading…</p>
+    <div class="loading"><span class="spinner"></span> Loading…</div>
   {:else if saved?.data}
-    <div class="flex justify-between items-center" style="flex-wrap:wrap; gap:12px; margin:12px 0 20px;">
+    <div class="page-header">
       <div>
-        <h1 class="text-xl font-bold">{saved.name}</h1>
-        <p class="text-sm text-muted">{saved.subject_name} · {saved.start_date} to {saved.end_date}</p>
+        <h1 class="text-2xl font-semibold">{saved.name}</h1>
+        <p>{saved.subject_name} · {saved.start_date} to {saved.end_date}</p>
         <p class="text-xs text-muted">
           Saved by {saved.created_by_name || 'a removed user'} · Data as of {formatTime(saved.refreshed_at)}
         </p>
       </div>
       <div class="flex gap-2">
-        <button class="btn btn-primary btn-sm" onclick={refresh} disabled={refreshing}>
-          {refreshing ? 'Refreshing…' : '🔄 Refresh from Jira'}
+        <button class="btn btn-primary" onclick={refresh} disabled={refreshing}>
+          <Icon name="refresh" size={14} /> {refreshing ? 'Refreshing…' : 'Refresh from Jira'}
         </button>
         {#if saved.can_delete}
-          <button class="btn btn-danger btn-sm" onclick={remove}>Delete</button>
+          <button class="btn btn-danger" onclick={remove}>Delete</button>
         {/if}
       </div>
     </div>

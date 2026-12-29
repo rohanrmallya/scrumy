@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { api } from '$lib/api';
   import { goto } from '$app/navigation';
 
@@ -27,68 +28,27 @@
   }
 </script>
 
-<div class="auth-page fade-in">
-  <div class="card" style="width: 100%; max-width: 400px;">
-    <div class="card-header">
-      <h2 class="text-xl font-bold">Register</h2>
-    </div>
-    <div class="card-body">
-      <form onsubmit={handleSubmit} class="space-y-4">
-        <div>
-          <label for="username" class="label">Username</label>
-          <input
-            type="text"
-            id="username"
-            bind:value={username}
-            class="input"
-            required
-            placeholder="Choose a username"
-          />
-        </div>
-        <div>
-          <label for="password" class="label">Password</label>
-          <input
-            type="password"
-            id="password"
-            bind:value={password}
-            class="input"
-            required
-            placeholder="Choose a password"
-          />
-        </div>
-        <div>
-          <label for="confirmPassword" class="label">Confirm Password</label>
-          <input
-            type="password"
-            id="confirmPassword"
-            bind:value={confirmPassword}
-            class="input"
-            required
-            placeholder="Confirm your password"
-          />
-        </div>
-        {#if error}
-          <div class="text-error text-sm">{error}</div>
-        {/if}
-        <button type="submit" class="btn btn-primary w-full" disabled={loading}>
-          {loading ? 'Creating account...' : 'Register'}
-        </button>
-      </form>
-    </div>
-    <div class="card-footer text-center">
-      <p class="text-sm text-muted">
-        Already have an account? <a href="/login" class="link">Login</a>
-      </p>
-    </div>
-  </div>
-</div>
+<svelte:head>
+  <title>Register – Scrumy</title>
+</svelte:head>
 
-<style>
-  .auth-page {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: calc(100vh - 100px);
-    padding: 20px;
-  }
-</style>
+<div class="auth-page fade-in">
+  <h1>Create your account</h1>
+  <form onsubmit={handleSubmit}>
+    <div class="form-group">
+      <label for="username" class="label">Username</label>
+      <input type="text" id="username" bind:value={username} class="input" required autocomplete="username" />
+    </div>
+    <div class="form-group">
+      <label for="password" class="label">Password</label>
+      <input type="password" id="password" bind:value={password} class="input" required autocomplete="new-password" />
+    </div>
+    <div class="form-group">
+      <label for="confirmPassword" class="label">Confirm password</label>
+      <input type="password" id="confirmPassword" bind:value={confirmPassword} class="input" required autocomplete="new-password" />
+    </div>
+    {#if error}<Alert>{error}</Alert>{/if}
+    <button type="submit" class="btn btn-primary w-full" disabled={loading}>{loading ? 'Creating account…' : 'Register'}</button>
+  </form>
+  <p class="foot">Already registered? <a href="/login" class="link">Log in</a></p>
+</div>

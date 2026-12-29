@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Alert from '$lib/components/Alert.svelte';
   import { api, type Contributor } from '$lib/api';
   import Modal from './Modal.svelte';
   import SnapshotChecklist from './SnapshotChecklist.svelte';
@@ -61,7 +62,7 @@
   }
 </script>
 
-<button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>+ Add from Snapshots</button>
+<button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>Add from snapshots</button>
 
 {#if open}
   <Modal
@@ -69,14 +70,14 @@
     hint={step === 'snapshots' ? 'Select one or more snapshots.' : 'Everyone who logged work. Untick or edit before adding.'}
     onclose={() => (open = false)}
   >
-    {#if error}<p style="color:var(--c-danger);font-size:13px;">⚠️ {error}</p>{/if}
+    {#if error}<Alert>{error}</Alert>{/if}
 
     {#if step === 'snapshots'}
       <SnapshotChecklist {teamID} bind:selectedIDs />
     {:else}
       {#each people as p (p.key)}
         {@const listed = existingNames.has(normalize(p.name))}
-        <div class="row">
+        <div class="entry">
           <input type="checkbox" aria-label="Include {p.name}" bind:checked={p.include} disabled={listed} />
           <span class="person">{p.name}</span>
           {#if listed}
@@ -107,7 +108,7 @@
 {/if}
 
 <style>
-  .row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .entry { display: flex; align-items: center; gap: 10px; font-size: 14px; }
   .person { width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hint { font-size: 12px; }
 </style>
