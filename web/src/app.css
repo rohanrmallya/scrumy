@@ -36,7 +36,6 @@
 
   /* Data marks */
   --c-unplanned:  #E8930C;
-  --c-bar:        #C9D5FB;
 
   /* Avatars: one hue each, soft fill + readable initials */
   --av-1: #2450C4; --av-1-bg: #E3EBFD;
@@ -89,7 +88,6 @@
   --c-purple-lt:  #251E3B;
 
   --c-unplanned:  #E5A23B;
-  --c-bar:        #2F3C70;
 
   --av-1: #A3B8FF; --av-1-bg: #1F2947;
   --av-2: #C6B0FC; --av-2-bg: #2C2347;

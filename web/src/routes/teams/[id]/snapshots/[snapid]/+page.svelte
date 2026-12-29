@@ -54,18 +54,6 @@
     }
   }
 
-  function formatShortDay(utcString: string) {
-    if (!utcString) return '—';
-    try {
-      const d = new Date(utcString);
-      if (isNaN(d.getTime())) return utcString;
-      const day = d.getDate();
-      const mon = d.toLocaleString('en-GB', { month: 'short' });
-      return `${day} ${mon}`;
-    } catch {
-      return utcString;
-    }
-  }
 
   function formatSprintRange(start: string, end: string) {
     try {
@@ -124,41 +112,85 @@
       .sort((a, b) => b.hours_delta - a.hours_delta);
   });
 
-  const historyChart = $derived.by(() => {
-    const L = 36, R = 8, T = 22, B = 44, W = 720, H = 250;
-    const INSET = 34; // keeps the first and last bars off the axis labels
-    const PW = W - L - R;
-    const PH = H - T - B;
-    const raw = historyAsc.map((log) => ({
-      id: log.id,
-      label: formatShortDay(log.refreshed_at),
-      full: formatHistoryDateTime(log.refreshed_at),
-      total: log.new_hours_logged || 0,
-      delta: (log.new_hours_logged || 0) - (log.prev_hours_logged || 0),
-    }));
-    // Four equal steps of a round size: 1, 2, 5, 10, 20, 50 …
-    const rough = (Math.max(4, ...raw.map((p) => p.total)) * 1.05) / 4;
+  // One column per calendar day across the sprint, so the chart stays the same
+  // size however often the snapshot is refreshed.
+  let chartWidth = $state(0);
+  let hoverDay = $state<number | null>(null);
+
+  const dayKey = (d: Date) => d.toLocaleDateString('en-CA');
+  const shortDay = (key: string) =>
+    new Date(`${key}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+  // Four equal steps of a round size: 1, 2, 5, 10, 20, 50 …
+  function niceMax(value: number, steps: number) {
+    const rough = Math.max(1, value) / steps;
     const mag = 10 ** Math.floor(Math.log10(rough));
-    const maxTotal = 4 * mag * ([1, 2, 5, 10].find((m) => m * mag >= rough) ?? 10);
-    const n = raw.length;
-    const xPos = (i: number) => (n === 1 ? L + PW / 2 : L + INSET + (i * (PW - 2 * INSET)) / Math.max(1, n - 1));
-    const yTot = (v: number) => T + PH - (Math.max(0, v) / maxTotal) * PH;
-    const pts = raw.map((p, i) => {
-      const x = xPos(i);
-      const y = yTot(p.total);
-      const bh = (Math.max(0, p.delta) / maxTotal) * PH;
-      const by = T + PH - bh;
-      return { ...p, x, y, barH: bh, barY: by };
-    });
-    const linePoints = pts.map((p) => `${p.x},${p.y}`).join(' ');
-    const grid = [0, 1, 2, 3, 4].map((g) => {
-      const gy = T + (PH * g) / 4;
+    return steps * mag * ([1, 2, 5, 10].find((m) => m * mag >= rough) ?? 10);
+  }
+
+  const historyChart = $derived.by(() => {
+    const byDay = new Map<string, { total: number; added: number; ids: string[] }>();
+    for (const log of historyAsc) {
+      const at = new Date(log.refreshed_at);
+      if (isNaN(at.getTime())) continue; // a bad date would never end the day loop below
+      const key = dayKey(at);
+      const day = byDay.get(key) ?? { total: 0, added: 0, ids: [] };
+      day.total = log.new_hours_logged || 0;
+      day.added += (log.new_hours_logged || 0) - (log.prev_hours_logged || 0);
+      day.ids.push(log.id);
+      byDay.set(key, day);
+    }
+
+    const keys = [...byDay.keys()];
+    const first = [snapshot?.start_date?.slice(0, 10), keys[0]].filter(Boolean).sort()[0]!;
+    const last = [snapshot?.end_date?.slice(0, 10), keys.at(-1)].filter(Boolean).sort().at(-1)!;
+    const dates: string[] = [];
+    for (const d = new Date(`${first}T00:00`); dayKey(d) <= last && dates.length < 400; d.setDate(d.getDate() + 1)) dates.push(dayKey(d));
+
+    const W = chartWidth || 640;
+    const L = 36, R = 8;
+    const TOP = 10, TOTAL_H = 130;            // running total
+    const ADD_TOP = 182, ADD_H = 70;          // added per day
+    const H = ADD_TOP + ADD_H + 24;
+    const slot = (W - L - R) / Math.max(1, dates.length);
+
+    const values = [...byDay.values()];
+    const maxTotal = niceMax(Math.max(0, ...values.map((v) => v.total)) * 1.05, 4);
+    const maxAdd = niceMax(Math.max(0, ...values.map((v) => Math.abs(v.added))), 2);
+    // Removed worklogs make a day negative; only then make room below zero.
+    const hasNegative = values.some((v) => v.added < -0.001);
+    const zeroY = ADD_TOP + (hasNegative ? ADD_H / 2 : ADD_H);
+    const addScale = (hasNegative ? ADD_H / 2 : ADD_H) / maxAdd;
+
+    const days = dates.map((key, i) => {
+      const hit = byDay.get(key);
+      const x = L + slot * i + slot / 2;
+      const barH = hit && Math.abs(hit.added) > 0.001 ? Math.max(2, Math.abs(hit.added) * addScale) : 0;
       return {
-        y: gy,
-        left: String(Math.round(maxTotal * (1 - g / 4))),
+        key, x, hit, barH,
+        barY: hit && hit.added < 0 ? zeroY : zeroY - barH,
+        y: hit ? TOP + TOTAL_H - (Math.max(0, hit.total) / maxTotal) * TOTAL_H : 0,
       };
     });
-    return { pts, linePoints, grid, L, R, T, W, H, PH };
+    const pts = days.filter((d) => d.hit);
+    const line = pts.map((p) => `${p.x},${p.y}`).join(' ');
+    const base = TOP + TOTAL_H;
+    const area = pts.length ? `${pts[0].x},${base} ${line} ${pts.at(-1)!.x},${base}` : '';
+
+    const totalGrid = [0, 1, 2, 3, 4].map((g) => ({ y: base - (TOTAL_H * g) / 4, label: (maxTotal * g) / 4 }));
+    const addGrid = (hasNegative ? [-maxAdd, 0, maxAdd] : [0, maxAdd / 2, maxAdd]).map((v) => ({ y: zeroY - v * addScale, label: v }));
+
+    // Weekly date labels, thinned on narrow screens or long ranges.
+    const every = 7 * Math.max(1, Math.ceil(52 / (slot * 7)));
+    const ticks = days.filter((_, i) => i % every === 0);
+
+    return { W, H, L, R, TOP, ADD_TOP, ADD_H, slot, days, pts, line, area, totalGrid, addGrid, ticks };
+  });
+
+  // The day the readout describes: hovered, otherwise the selected refresh's.
+  const activeDay = $derived.by(() => {
+    if (hoverDay !== null && historyChart.days[hoverDay]?.hit) return historyChart.days[hoverDay];
+    return historyChart.days.find((d) => d.hit?.ids.includes(selectedHistory?.id ?? ''));
   });
 
   // Contributor Refresh Breakdown Modal State
@@ -1227,30 +1259,48 @@
             <div class="stack" style="min-width:0; gap:20px;">
               <section class="card card-body">
                 <div class="flex justify-between items-center wrap gap-3">
-                  <h2 class="section-title">Hours at each refresh</h2>
-                  <div class="flex gap-4 text-xs text-muted">
-                    <span class="flex items-center gap-2"><span style="width:14px; height:2px; background:var(--c-primary);"></span> Total</span>
-                    <span class="flex items-center gap-2"><span style="width:10px; height:10px; border-radius:2px; background:var(--c-bar);"></span> Added</span>
-                  </div>
+                  <h2 class="section-title">Hours logged</h2>
+                  {#if activeDay?.hit}
+                    <p class="text-sm text-muted">
+                      {shortDay(activeDay.key)} · <strong style="color:var(--c-text)">{activeDay.hit.total.toFixed(1)} h</strong> total ·
+                      {signed(activeDay.hit.added)} h that day{activeDay.hit.ids.length > 1 ? ` (${activeDay.hit.ids.length} refreshes)` : ''}
+                    </p>
+                  {/if}
                 </div>
-                <svg class="chart" viewBox="0 0 {historyChart.W} {historyChart.H}" role="img" aria-label="Total hours logged and hours added at each refresh">
-                  {#each historyChart.grid as g}
-                    <line x1={historyChart.L} y1={g.y} x2={historyChart.W - historyChart.R} y2={g.y} stroke="var(--c-border)" />
-                    <text x={historyChart.L - 8} y={g.y + 4} text-anchor="end" fill="var(--c-text-3)">{g.left}</text>
-                  {/each}
-                  {#each historyChart.pts as p}
-                    {#if p.delta > 0.001}
-                      <rect x={p.x - 16} y={p.barY} width="32" height={Math.max(2, p.barH)} rx="2" fill="var(--c-bar)" />
+                <div bind:clientWidth={chartWidth}>
+                  <svg class="chart" width={historyChart.W} height={historyChart.H} viewBox="0 0 {historyChart.W} {historyChart.H}" role="img" aria-label="Total hours logged, and hours added on each day">
+                    {#if activeDay}
+                      <rect x={activeDay.x - historyChart.slot / 2} y={historyChart.TOP} width={historyChart.slot} height={historyChart.ADD_TOP + historyChart.ADD_H - historyChart.TOP} fill="var(--c-primary-lt)" />
                     {/if}
-                  {/each}
-                  <polyline points={historyChart.linePoints} fill="none" stroke="var(--c-primary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-                  {#each historyChart.pts as p}
-                    <circle cx={p.x} cy={p.y} r="4" fill="var(--c-primary)" stroke="var(--c-surface)" stroke-width="2"><title>{p.full}: {p.total.toFixed(1)} h</title></circle>
-                    <text x={p.x} y={p.y - 11} text-anchor="middle" font-weight="600" fill="var(--c-text)">{p.total.toFixed(1)}</text>
-                    <text x={p.x} y={historyChart.T + historyChart.PH + 19} text-anchor="middle" fill="var(--c-text-3)">{p.label}</text>
-                    <text x={p.x} y={historyChart.T + historyChart.PH + 35} text-anchor="middle" fill="var(--c-text-2)">{signed(p.delta)}</text>
-                  {/each}
-                </svg>
+                    {#each [...historyChart.totalGrid, ...historyChart.addGrid] as g}
+                      <line x1={historyChart.L} y1={g.y} x2={historyChart.W - historyChart.R} y2={g.y} stroke="var(--c-border)" />
+                      <text x={historyChart.L - 8} y={g.y + 4} text-anchor="end" fill="var(--c-text-3)">{g.label}</text>
+                    {/each}
+                    <polygon points={historyChart.area} fill="var(--c-primary)" opacity="0.08" />
+                    <polyline points={historyChart.line} fill="none" stroke="var(--c-primary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+                    {#if activeDay}
+                      <circle cx={activeDay.x} cy={activeDay.y} r="4" fill="var(--c-primary)" stroke="var(--c-surface)" stroke-width="2" />
+                    {/if}
+                    <text x={historyChart.L} y={historyChart.ADD_TOP - 12} fill="var(--c-text-2)">Added per day</text>
+                    {#each historyChart.days as d}
+                      {#if d.barH}
+                        <rect x={d.x - Math.min(24, historyChart.slot * 0.6) / 2} y={d.barY} width={Math.min(24, historyChart.slot * 0.6)} height={d.barH} rx="2" fill={d.hit!.added < 0 ? 'var(--c-danger)' : 'var(--c-primary)'} opacity={activeDay?.key === d.key ? 1 : 0.55} />
+                      {/if}
+                    {/each}
+                    {#each historyChart.ticks as t}
+                      <text x={t.x} y={historyChart.H - 6} text-anchor={t.x > historyChart.W - 30 ? 'end' : 'middle'} fill="var(--c-text-3)">{shortDay(t.key)}</text>
+                    {/each}
+                    <!-- Full-height hit areas. Keyboard users pick a refresh from the table below. -->
+                    {#each historyChart.days as d, i}
+                      {#if d.hit}
+                        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                        <rect class="hit" x={d.x - historyChart.slot / 2} y="0" width={historyChart.slot} height={historyChart.H} fill="transparent"
+                          onmouseenter={() => (hoverDay = i)} onmouseleave={() => (hoverDay = null)}
+                          onclick={() => (selectedHistoryId = d.hit!.ids.at(-1)!)} />
+                      {/if}
+                    {/each}
+                  </svg>
+                </div>
               </section>
 
               <section class="card clip">
@@ -1569,8 +1619,8 @@
   .badge.toggle:hover { box-shadow: inset 0 0 0 1px currentColor; }
 
   .history-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-  .chart { display: block; width: 100%; height: auto; margin-top: 12px; font-size: 11px; font-variant-numeric: tabular-nums; }
-  .pick { cursor: pointer; }
+  .chart { display: block; max-width: 100%; margin-top: 12px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .hit, .pick { cursor: pointer; }
   .pick.selected td { background: var(--c-primary-lt); }
   .diff { display: inline-block; min-width: 34px; font-size: 12px; }
   .avatars { display: inline-flex; align-items: center; gap: 3px; }
