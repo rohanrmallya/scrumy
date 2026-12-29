@@ -1,4 +1,4 @@
-.PHONY: dev build run clean
+.PHONY: dev build run clean screenshots
 
 # Run Go backend + Svelte dev server concurrently
 dev:
@@ -22,3 +22,7 @@ clean:
 	rm -f scrumy
 	rm -rf web/dist
 	rm -f scrumy.db
+
+# Regenerate docs/images from a throwaway seeded database
+screenshots: build
+	cd scripts/screenshots && npm ci && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium && npm run capture

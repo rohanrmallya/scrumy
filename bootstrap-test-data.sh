@@ -7,7 +7,8 @@
 #   users / team admins, teams (+ Jira settings), capacity plans,
 #   team members, sprints, sprint leaves, Jira snapshots,
 #   Jira refresh history (jira_snapshot_refresh_logs),
-#   presentations + presentation_data (intro + retro).
+#   presentations + presentation_data (intro + retro),
+#   demo picks (snapshot_demos), a saved user journey.
 #
 # Usage:
 #   ./bootstrap-test-data.sh                  # seeds ./scrumy.db (backs it up first)
@@ -162,6 +163,10 @@ read -r -d '' RETRO25_CONTENT <<'EOF' || true
 {"previous_data":{"total_sp_delivered":16,"total_hours_logged":33.5,"total_work_logs":14,"avg_hours_per_sp":2.09,"planned_sp":18,"executed_sp":16,"spillovers":1,"total_epics_delivered":2},"feedback":["SSO integration finished ahead of schedule","Unplanned session expiry hotfix was absorbed without missing the sprint goal","Report pagination spillover was a scope estimation miss, now split for Sprint 26"],"contributors":[{"name":"Alice Cooper","contribution":"Led SSO integration end to end at 13 hours"},{"name":"Bob Marley","contribution":"Delivered audit export API with docs at 10.5 hours"},{"name":"Diana Prince","contribution":"Preferences page plus hotfix support"}],"closing_text":"16 points with unplanned work absorbed. Ready for Sprint 26 kickoff."}
 EOF
 
+read -r -d '' JOURNEY_ALICE_JSON <<'EOF' || true
+{"start_date":"2026-04-01","end_date":"2026-06-27","items":[{"key":"PHX-201","summary":"SSO integration with Okta","issue_type":"Story","status":"Done","status_category_key":"done","assignee_name":"Alice Cooper","assigned_to_me":true,"story_points":5,"hours_logged":9.0,"last_logged_date":"2026-06-19","completed_by_me":true,"completed_date":"2026-06-20","activity_date":"2026-06-20"},{"key":"PHX-204","summary":"Notification preferences page","issue_type":"Story","status":"Done","status_category_key":"done","assignee_name":"Diana Prince","assigned_to_me":false,"story_points":3,"hours_logged":4.0,"last_logged_date":"2026-06-23","completed_by_me":false,"completed_date":"","activity_date":"2026-06-23"},{"key":"PHX-102","summary":"Dashboard chart components","issue_type":"Story","status":"Done","status_category_key":"done","assignee_name":"Alice Cooper","assigned_to_me":true,"story_points":8,"hours_logged":10.0,"last_logged_date":"2026-06-10","completed_by_me":true,"completed_date":"2026-06-11","activity_date":"2026-06-11"},{"key":"PHX-101","summary":"Auth service backend","issue_type":"Story","status":"Done","status_category_key":"done","assignee_name":"Alice Cooper","assigned_to_me":true,"story_points":5,"hours_logged":8.0,"last_logged_date":"2026-06-05","completed_by_me":true,"completed_date":"2026-06-05","activity_date":"2026-06-05"},{"key":"PHX-093","summary":"Evaluate session store options","issue_type":"Task","status":"Done","status_category_key":"done","assignee_name":"Alice Cooper","assigned_to_me":true,"story_points":2,"hours_logged":6.5,"last_logged_date":"2026-05-28","completed_by_me":true,"completed_date":"2026-05-29","activity_date":"2026-05-29"},{"key":"PHX-088","summary":"Flaky login test in CI","issue_type":"Bug","status":"Done","status_category_key":"done","assignee_name":"Bob Marley","assigned_to_me":false,"story_points":1,"hours_logged":2.0,"last_logged_date":"2026-05-21","completed_by_me":false,"completed_date":"","activity_date":"2026-05-21"}],"totals":{"logged_count":6,"completed_count":4,"hours_logged":39.5,"completed_story_points":20}}
+EOF
+
 # ---------------------------------------------------------------------------
 # Seed (single sqlite3 invocation; FK-safe delete order, then inserts)
 # ---------------------------------------------------------------------------
@@ -171,6 +176,8 @@ PRAGMA foreign_keys=ON;
 BEGIN;
 
 -- Wipe previous demo data (keep root user + sessions untouched apart from orphans).
+DELETE FROM user_journeys;
+DELETE FROM snapshot_demos;
 DELETE FROM jira_snapshot_refresh_logs;
 DELETE FROM jira_snapshots;
 DELETE FROM sprint_leaves;
@@ -192,7 +199,7 @@ INSERT INTO users (id, username, password_hash, role, email) VALUES
 -- Plans. Phoenix points at the local mock Jira so Refresh works offline
 -- against jira_mock.json; Atlas is left unconfigured to exercise that path.
 INSERT INTO teams (id, name, jira_url, jira_user, jira_token, jira_jql, jira_sp_field, jira_insecure) VALUES
-  ('plan-phoenix-001', 'Phoenix Team', 'mock', 'test@example.com', 'mock-token', 'project = PHX ORDER BY created DESC', 'customfield_10016', 0),
+  ('plan-phoenix-001', 'Phoenix Team', 'mock', 'test@example.com', 'mock-token', 'project = PHX AND issuetype in (Story, Bug, Task)', 'customfield_10016', 0),
   ('plan-atlas-002',   'Atlas Platform', '', '', '', '', '', 0);
 
 INSERT INTO team_admins (team_id, user_id) VALUES
@@ -257,6 +264,17 @@ INSERT INTO jira_snapshot_refresh_logs (id, snapshot_id, prev_story_points, new_
   ('ref-s25-002', 'snap-s25-002', 11, 14, 21.0, 28.0, 9, 12, 4, 5, datetime('now','-3 days'), '$(esc "$DELTAS_S25_R2")', '$(esc "$DELTAS_S25_R2_ALL")'),
   ('ref-s25-003', 'snap-s25-002', 14, 16, 28.0, 33.5, 12, 14, 5, 6, datetime('now','-1 day'), '$(esc "$DELTAS_S25_R3")', '$(esc "$DELTAS_S25_R3_ALL")');
 
+-- Demo picks for Sprint 25: three scheduled, one still waiting for a slot.
+INSERT INTO snapshot_demos (snapshot_id, issue_key, summary, scheduled_at) VALUES
+  ('snap-s25-002', 'PHX-201', 'SSO integration with Okta',     '2026-06-26T15:00'),
+  ('snap-s25-002', 'PHX-202', 'Audit log export API',          '2026-06-26T15:20'),
+  ('snap-s25-002', 'PHX-204', 'Notification preferences page', '2026-06-29T11:00'),
+  ('snap-s25-002', 'PHX-203', 'Rate limiting middleware',      '');
+
+-- A saved user journey. Refreshing it re-reads jira_mock.json, which replaces this data.
+INSERT INTO user_journeys (id, team_id, name, mate_id, subject_user_id, subject_name, account_id, start_date, end_date, data, created_by) VALUES
+  ('journey-alice-001', 'plan-phoenix-001', 'Alice, Q2 review', 'mate-001', 'user-alice-001', 'Alice Cooper', 'jira-alice-101', '2026-04-01', '2026-06-27', '$(esc "$JOURNEY_ALICE_JSON")', '$ROOT_ID');
+
 -- Presentations (intro + retro, default + minimalist, draft + published).
 INSERT INTO presentations (id, team_id, type, template_id, title, status, sprint_name, created_at, updated_at) VALUES
   ('pres-intro-26-001', 'plan-phoenix-001', 'intro', 'default',    'Sprint 26 Kickoff', 'published', 'Sprint 26', datetime('now','-3 days'), datetime('now','-1 day')),
@@ -283,6 +301,8 @@ SELECT 'sprints='       || (SELECT COUNT(*) FROM sprints);
 SELECT 'sprint_leaves=' || (SELECT COUNT(*) FROM sprint_leaves);
 SELECT 'jira_snapshots='|| (SELECT COUNT(*) FROM jira_snapshots);
 SELECT 'refresh_logs='  || (SELECT COUNT(*) FROM jira_snapshot_refresh_logs);
+SELECT 'demos='         || (SELECT COUNT(*) FROM snapshot_demos);
+SELECT 'journeys='      || (SELECT COUNT(*) FROM user_journeys);
 SELECT 'presentations=' || (SELECT COUNT(*) FROM presentations);
 SQL
 

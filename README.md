@@ -1,169 +1,188 @@
-# Scrumy 🚀
+# Scrumy
 
-Scrumy is a developer capacity planner, retrospective analytics dashboard, and sprint presentation builder. By bridging the gap between developer schedules (leaves, capacity) and actual Jira outcomes (velocity, logged hours), Scrumy helps engineering leaders plan sprints accurately and generate beautiful retrospective slide decks with one click.
+Scrumy helps a scrum team plan how much work fits in a sprint, then shows what happened to it. You enter people, sprints and leave to get a story point target. Scrumy reads issues and worklogs from Jira to report on the sprint, and turns the numbers into slides for the kickoff and retro.
 
----
+It is one Go binary with the web app built in and a SQLite file for storage.
 
-## 🎯 The Need & Purpose
+![A team page listing its capacity plans, presentations and Jira snapshots](docs/images/team-overview.png)
 
-Sprint planning and retrospectives are often plagued by manual effort and guesswork:
+- [Try it with demo data](#try-it-with-demo-data)
+- [Features](#features)
+- [Run it for your team](#run-it-for-your-team)
+- [Developer guide](docs/development.md)
 
-1. **Capacity Guesswork**: Leave schedules, individual utilization levels, and overhead loading factors are rarely combined dynamically to compute true target story points.
-2. **Scattered Retro Data**: Calculating actual worklogged hours, average hours per story point, and closed issues requires tedious manual spreadsheet calculations.
-3. **Manual Presentations**: Creating sprint kickoff (intro) and retro slide decks involves constant copy-pasting of charts and leaderboard statistics.
+## Try it with demo data
 
-**Scrumy solves this** by hosting planning tools, Jira date-bounded snapshots, and presentation slides under a unified, shareable team workspace.
-
----
-
-## ✨ Core Features
-
-### 1. Team Workspaces & Administration
-
-- Create dedicated spaces for separate teams.
-- Admin-level access control: only designated administrators can edit capacity plans, adjust Jira credentials, or delete snapshots.
-- Root account (`root` / `root`) seeded automatically for initial configuration.
-
-### 2. Capacity Planning & Target Modeling
-
-- Add team members with custom **Utilization %** (utilization-adjusted leave days are dynamically factored in).
-- Add sprints with specific date ranges.
-- Set leaves per developer per sprint.
-- Auto-calculate capacity metrics using:
-  - **Gross Person Days** = sum(utilization) × weekdays
-  - **Leave Adjusted Overhead** = sum(leaves × utilization)
-  - **Net Person Days** = Gross − Leaves
-  - **Loaded Person Days** = Net × Loading Factor (e.g. 0.8 loading for meeting/overhead buffers)
-  - **Target Story Points** = (Loaded Person Days × Productive Hours) ÷ Hours per Story Point
-  - **Thin & Stretch Targets** to guide sprint commitments.
-
-### 3. Jira Integration & Date-Bounded Snapshots
-
-- Configure Jira Cloud API credentials (URL, User Email, Token) and a JQL filter.
-- Generate **date-bounded persistent snapshots** from Jira.
-- Automatically detect custom Story Points fields or fall back to standard naming conventions.
-- Pull closed issues and parse worklogs, filtering entries to sum hours **strictly matching the snapshot date range** (with a checkbox option to include all worklogs).
-- Display snapshot diagnostics: Story Points Burned, Hours Logged, Worklog Counts, and Hours/SP.
-
-### 4. Interactive Logged Hours Leaderboard
-
-- Standalone snapshot viewer page supporting link-sharing and direct browser bookmarking.
-- Inline accordion-collapsible leaderboard rows showing which specific issues developers spent time on, their summaries, and exact hours logged (hyperlinked directly to Jira Browse).
-- Inline search filtering to quickly find developers by name.
-- Full table listing of all issues included in the snapshot.
-
-### 5. Markdown Slideshow Presentations
-
-- Create **Sprint Intro** (kickoffs) and **Sprint Retro** presentations.
-- Clean fullscreen slideshow player with keyboard navigation, progress bars, and custom layouts.
-- Pick between template visual designs: **Default (Dark/Modern)** or **Minimalist (Light/Simple)**.
-- **Auto-Import Snapshots**: Select any saved Jira snapshot to automatically populate delivered SP, logged hours, Average SP/Hr, spillovers, and developer contributors.
-
----
-
-## 🛠️ Technology Stack
-
-- **Backend**: Go (Go 1.21+), `go-chi` (lightweight router), SQLite (using `go-sqlite3` in WAL mode for single-writer efficiency), and static file embedding.
-- **Frontend**: Svelte 5 (reactive states and derived computations), SvelteKit (configured with static adapter for SPA routing), TypeScript, and Vite.
-- **Design & Styling**: Flat, minimal vanilla CSS built on colour tokens (`web/src/app.css`), with light and dark themes that follow the system until you choose one.
-
----
-
-## 🚀 Setup & Installation
-
-### Prerequisites
-
-- [Go](https://go.dev/doc/install) (1.21 or higher)
-- [Node.js](https://nodejs.org/en/download/) (Node 18+ & npm)
-- CGO compiler tools (GCC) required by `go-sqlite3`
-
-### 1. Install Dependencies
-
-Clone the repository and install the frontend dependencies:
+You need Go 1.26+, Node.js 22.12+, a C compiler and the `sqlite3` command line tool.
 
 ```bash
-cd web
-npm install
-cd ..
-```
-
-### 2. Run in Development Mode
-
-To run the Svelte development server (Vite) and Go backend concurrently, run the following Makefile target:
-
-```bash
-make dev
-```
-
-- **Frontend Dev Server**: http://localhost:5173
-- **Backend Dev Server**: http://localhost:8080
-- Login using the default root credentials:
-  - **Username**: `root`
-  - **Password**: `root`
-
-### 3. Compile and Run in Production
-
-To compile frontend static files, embed them in Go, and compile a single CGO binary:
-
-```bash
+(cd web && npm ci)
 make build
+SCRUMY_DB=demo.db ./scrumy
 ```
 
-Start the compiled binary:
+In a second terminal, fill the database:
 
 ```bash
-make run
+SCRUMY_DB=demo.db ./bootstrap-test-data.sh
 ```
 
-The server will start running on port `8080`: http://localhost:8080. You can configure the port and SQLite database location using environment variables:
+Open <http://localhost:8080> and log in as `root` with password `root`. Every screenshot below comes from this data.
 
-```bash
-PORT=9000 SCRUMY_DB=mydata.db ./scrumy
-```
+The demo team uses a fake Jira, so nothing leaves your machine. Pressing **Refresh** on a snapshot works, but replaces its seeded issues with the three in `jira_mock.json`. Run the seed script again to get them back.
 
-### Super Admin & User Management
+## Features
 
-One account is the **Super Admin**. Its username is configurable via env (default: `root`):
+### Capacity plans
 
-| Env var | Default | Purpose |
+A capacity plan works out how many story points a team can take on in each sprint.
+
+![A capacity plan with people, sprint leave, velocity settings and a summary table](docs/images/capacity-plan.png)
+
+Add people with the share of their time the team gets, add sprints, and enter each person's days off. The summary updates as you edit:
+
+| Column | How it is calculated | Sprint 25 above |
 |---|---|---|
-| `SCRUMY_SUPERADMIN` (or `SCRUMY_SUPERADMIN_USERNAME`) | `root` | Super admin username, seeded automatically on startup |
-| `SCRUMY_SUPERADMIN_PASSWORD` | `root` | Initial password used only when the super admin account is first created |
+| Gross days | weekdays in the sprint × total utilization | 9 × 4.9 = 44.1 |
+| Leaves | each person's days off × their utilization | 5.2 |
+| Net days | gross − leaves | 38.9 |
+| Loaded days | net × loading factor, which leaves room for meetings | 38.9 × 80% = 31.12 |
+| Target SP | loaded days × productive hours per day ÷ hours per story point | 31.12 × 6 ÷ 6 = 31.12 |
+| Thin, Stretch | 75% and 125% of the target | 23.34, 38.9 |
+
+Weekdays are Monday to Friday. Public holidays are not known to Scrumy, so enter them as leave.
+
+### Jira connection
+
+Each team has its own connection, under **Settings** on the team page.
+
+![Jira connection settings: URL, email, API token, base JQL and story points field](docs/images/jira-settings.png)
+
+Enter your Jira Cloud URL, an account email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). The base JQL says which issues belong to the team, for example `project = PHX AND issuetype in (Story, Bug, Task)`. Leave out dates and `ORDER BY`: Scrumy adds each snapshot's dates itself. **How to write this** opens a guide with more examples.
+
+The story points field is detected by name if you leave it blank.
+
+### Snapshots
+
+A snapshot is a saved copy of the team's Jira issues and worklogs for a date range, usually one sprint. It picks up issues that changed status category or had time logged between the two dates.
+
+![A snapshot overview with totals, planned and unplanned work, and hours by person](docs/images/snapshot-overview.png)
+
+The overview shows points finished and in progress, hours logged, and hours per point. Open a person to see which issues their time went to. The small green number is what the latest refresh added.
+
+Only time logged inside the date range counts, unless you tick **Include all worklogs**. Team mates with no hours are listed in a warning, and people who logged time but aren't on the team can be added from here. **Export CSV** downloads one row per person and issue.
+
+#### Planned and unplanned work
+
+Every issue starts as planned. On the **Issues** tab, a team admin can click the label to mark one as unplanned, such as a hotfix. The overview then splits hours and points between the two. The label survives later refreshes.
+
+![The Issues tab with planned and unplanned labels and demo buttons](docs/images/snapshot-issues.png)
+
+#### Demos
+
+Press **Demo** on an issue to put it on the list for the sprint demo, then give it a time on the **Demos** tab. **Copy schedule** copies the running order as text to paste into chat or an invite.
+
+![The Demos tab with a time for each issue and the resulting schedule](docs/images/snapshot-demos.png)
+
+#### Refresh history
+
+Each refresh records what changed since the one before. Select a refresh to see who added hours, or **See changes by ticket** for the detail.
+
+![Refresh history with a chart of hours, a table of refreshes and changes by person](docs/images/snapshot-history.png)
+
+#### Daily refresh
+
+<img src="docs/images/daily-refresh.png" width="460" alt="Daily refresh settings with a checkbox and a time">
+
+A snapshot can refresh itself once a day at a time you choose. It runs only between the snapshot's start and end dates. The **Auto-Refresh Jobs** and **Refresh Log** tabs on the team's snapshots page show upcoming runs and past results.
+
+### Presentations
+
+Scrumy builds two kinds of slide deck:
+
+- **Intro**, for the sprint kickoff: contributors, last sprint's numbers, learnings, changes, and a slide for each epic.
+- **Retro**, for the end of the sprint: contributors, the sprint's numbers, and feedback.
+
+![The presentation editor with contributors and sprint data](docs/images/presentation-editor.png)
+
+You fill in a form and the template lays out the slides. **Import from snapshots** fills in points, hours and hours per point, and **Add from snapshots** lists everyone who logged time. Planned capacity, spillovers and epics are not in Jira snapshots, so enter those yourself.
+
+Publish the deck to present it. Move with the arrow keys and press Escape to leave. On a retro's feedback slide you can add items while the team talks.
+
+There are three templates:
+
+| Default | Minimalist | Fire |
+|---|---|---|
+| ![Metrics slide in the Default template](docs/images/slide-default.png) | ![Metrics slide in the Minimalist template](docs/images/slide-minimalist.png) | ![Metrics slide in the Fire template](docs/images/slide-fire.png) |
+
+### Team mates
+
+Team mates are the people whose Jira work you want to follow.
+
+![The Team Mates tab with email, role, linked Scrumy user and Jira ID](docs/images/team-mates.png)
+
+If you give an email but no Jira account ID, Scrumy tries to look the ID up in Jira when you save. An email that matches a Scrumy account links the two, which lets that person see their own user journey.
+
+### User journeys
+
+A user journey lists what one person worked on between two dates, up to a year apart. It is useful for a review or a self-assessment.
+
+![A user journey grouped by month, with story points, hours and completion dates](docs/images/user-journey.png)
+
+It includes issues they logged time on and issues assigned to them that were completed in the period, from any project the team's Jira account can read. You can save a journey, refresh it later, or export it as CSV.
+
+People can generate their own journey. Team admins can generate one for anyone on the team. A saved journey is visible only to its subject and to team admins.
+
+### Users and permissions
+
+| | Can do |
+|---|---|
+| Anyone who can reach the server | View teams, plans, snapshots and presentations, add retro feedback, and register an account |
+| Logged-in user | Create teams, and generate their own user journey |
+| Team admin | Change everything in their team, including the Jira connection |
+| Super admin | Everything above for every team, plus the admin console |
+
+Whoever creates a team is its first admin, and can add others in the team's settings.
+
+> [!WARNING]
+> Viewing does not require a login. That includes names, logged hours, and the Jira URL, email and JQL of each team, though never the API token. Keep Scrumy on a private network or behind a proxy that checks who is visiting.
+
+![The admin console with a form to add users and a table of existing ones](docs/images/admin-console.png)
+
+In the admin console, super admins manage accounts and reset passwords, refresh every snapshot at once, make someone an admin of every team, and check daily refreshes across teams. Any user with the **Admin** role is a super admin.
+
+## Run it for your team
+
+Build the binary as in [the demo](#try-it-with-demo-data), then start it with your own super admin:
 
 ```bash
-SCRUMY_SUPERADMIN=adminboss SCRUMY_SUPERADMIN_PASSWORD=secret123 ./scrumy
+SCRUMY_SUPERADMIN=jane SCRUMY_SUPERADMIN_PASSWORD='choose-a-password' ./scrumy
 ```
 
-Users holding the global `admin` role are also treated as super admins (backward compatible with the seeded `root` account).
+| Variable | Default | |
+|---|---|---|
+| `PORT` | `8080` | Port to listen on |
+| `SCRUMY_DB` | `scrumy.db` | Path to the SQLite file, created if missing |
+| `SCRUMY_SUPERADMIN` | `root` | Super admin username |
+| `SCRUMY_SUPERADMIN_PASSWORD` | `root` | Password used when that account is first created |
 
-If the configured super admin username already exists in the database (e.g. upgrading with existing data), startup skips creation — the existing password is left untouched — and the existing user is treated as the superuser (granted the `admin` role if needed).
+If the super admin username already exists, the account keeps its password and becomes an admin. Changing the password variable later has no effect, so change the password from the user menu instead.
 
-- **Change password (any logged-in user):** `POST /api/auth/change-password` with `{ current_password, new_password }`, or use the *Change password* link in the navbar.
-- **Super admin project & user management:**
-  - Super admins hold administrator privileges across **all projects automatically**, allowing them to manage Jira configurations, refresh snapshots, and add/remove admins on any project.
-  - `GET /api/users` — list users
-  - `POST /api/users` — add a user (`{ username, password, role }`, role defaults to `user`)
-  - `PUT /api/users/{id}` — change role (`{ role: "admin" | "user" }`)
-  - `PUT /api/users/{id}/password` — reset password (`{ new_password }`, no old password needed; signs the user out)
-  - `DELETE /api/users/{id}` — delete a user
-  - `POST /api/admin/snapshots/refresh-all` — trigger a Jira snapshot refresh across **all projects**
-  - `POST /api/admin/teams/add-admin` — assign a user as administrator to **all projects** in a single operation (`{ username }`)
+The binary needs no other files. To back up, copy the database with `sqlite3 scrumy.db ".backup backup.db"`, which is safe while the server is running. The database holds Jira API tokens in plain text, so protect the file and its backups.
 
-The super admin account itself cannot be demoted or deleted, and you cannot delete or demote your own account.
+### Docker
 
----
+```bash
+docker build -t scrumy .
+mkdir -p data
+docker run -p 8080:8080 \
+  -v "$PWD/data:/data" -e SCRUMY_DB=/data/scrumy.db \
+  -e SCRUMY_SUPERADMIN=jane -e SCRUMY_SUPERADMIN_PASSWORD='choose-a-password' \
+  scrumy
+```
 
-## 🗄️ Database Schema Design
+Without the volume, the data is lost when the container is removed. The container runs as a non-root user, so on Linux you may need to make `data` writable for it.
 
-Scrumy runs on a SQLite database (`scrumy.db`) with auto-applied migrations defined in [db.go](file:///Users/rohanmallya/Development/prodalign/scrumy/internal/db/db.go).
+## Contributing
 
-- `users`: Stores user roles (`admin` | `user`), credentials, and bcrypt password hashes.
-- `sessions`: Handles active user authentication cookies.
-- `teams`: Stores the workspaces, team admins, and Jira credentials.
-- `team_admins`: Junction table mapping teams to admin users.
-- `capacity_plans`: Stores active, draft, or archived capacity profiles, loading factors, and productive hour variables.
-- `team_members`: Lists team members and their utilization levels.
-- `sprints`: Stores sprint scheduling dates.
-- `sprint_leaves`: Records planned leave days per developer per sprint.
-- `presentations`: StoresIntro/Retro slide configurations, template styles, epics, learnings, and imported metrics.
-- `jira_snapshots`: Stores date-bounded metrics, issue details, and worklog breakdowns as serialized JSON data.
+The [developer guide](docs/development.md) covers local setup, how the code is laid out, and tests.
