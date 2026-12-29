@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS jira_snapshots (
     last_auto_refreshed_at   DATETIME,
     last_auto_refresh_status TEXT NOT NULL DEFAULT '',
     last_auto_refresh_msg    TEXT NOT NULL DEFAULT '',
+    data_fetched_at          DATETIME, -- UTC time data was last read from Jira, NULL = use refresh log or created_at
     created_at               DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at               DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -59,7 +60,8 @@ CREATE TABLE IF NOT EXISTS sprints (
     name              TEXT NOT NULL,
     start_date        TEXT NOT NULL, -- YYYY-MM-DD
     end_date          TEXT NOT NULL, -- YYYY-MM-DD
-    sort_order        INTEGER NOT NULL DEFAULT 0
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    snapshot_id       TEXT REFERENCES jira_snapshots(id) ON DELETE SET NULL -- what was delivered
 );
 
 CREATE TABLE IF NOT EXISTS sprint_leaves (

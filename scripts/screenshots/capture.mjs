@@ -30,6 +30,8 @@ const PIN_TIMES = `
   UPDATE jira_snapshot_refresh_logs SET refreshed_at = '2026-06-18 09:00:00' WHERE id = 'ref-s25-001';
   UPDATE jira_snapshot_refresh_logs SET refreshed_at = '2026-06-22 09:00:00' WHERE id = 'ref-s25-002';
   UPDATE jira_snapshot_refresh_logs SET refreshed_at = '2026-06-24 09:00:00' WHERE id = 'ref-s25-003';
+  -- The server judges by the real date, so both demo sprints are over: mark their data as final.
+  UPDATE jira_snapshots SET data_fetched_at = end_date || ' 23:00:00';
 `;
 
 const work = mkdtempSync(join(tmpdir(), 'scrumy-screenshots-'));
@@ -106,6 +108,9 @@ try {
 
 	await open(`${TEAM}/capacity/cap-phoenix-q2-001`);
 	await shot('capacity-plan', Infinity);
+
+	await open(`${TEAM}/forecast`);
+	await shot('forecast', Infinity);
 
 	await open(SNAPSHOT);
 	await page.getByRole('button', { name: /Bob Marley/ }).first().click();

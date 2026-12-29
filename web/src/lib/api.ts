@@ -119,7 +119,47 @@ export interface Sprint {
 	start_date: string;
 	end_date: string;
 	sort_order: number;
+	snapshot_id: string; // empty if no snapshot is linked
 	leaves: SprintLeave[];
+}
+
+export interface DeliveryStats {
+	delivered_sp: number;
+	delivered_unplanned_sp: number;
+	spillover_count: number;
+	spillover_sp: number;
+	unplanned_count: number;
+	unplanned_hours: number;
+	hours_logged: number;
+}
+
+export interface ForecastSnapshot {
+	id: string;
+	name: string;
+	start_date: string;
+	end_date: string;
+	data_state: 'none' | 'partial' | 'complete'; // how much of the window the data covers
+	stats: DeliveryStats;
+	planned_sp: number | null; // target of the linked sprint
+}
+
+export interface ForecastSprint {
+	sprint_id: string;
+	sprint_name: string;
+	plan_id: string;
+	plan_name: string;
+	start_date: string;
+	end_date: string;
+	state: 'upcoming' | 'active' | 'finished';
+	target_sp: number;
+	snapshot_id: string;
+	in_history: boolean; // the one row per snapshot used for trends
+}
+
+export interface Forecast {
+	velocity: { average: number; sprints: number };
+	sprints: ForecastSprint[]; // oldest first
+	snapshots: ForecastSnapshot[]; // newest first
 }
 
 export interface SprintLeave {
@@ -481,6 +521,11 @@ export const api = {
 		addSprint: (teamID: string, cpID: string, body: Partial<Sprint>) => post<CapacityPlan>(`/teams/${teamID}/capacity/${cpID}/sprints`, body),
 		updateSprint: (teamID: string, cpID: string, sID: string, body: Partial<Sprint>) => put<CapacityPlan>(`/teams/${teamID}/capacity/${cpID}/sprints/${sID}`, body),
 		deleteSprint: (teamID: string, cpID: string, sID: string) => del<CapacityPlan>(`/teams/${teamID}/capacity/${cpID}/sprints/${sID}`),
+		linkSnapshot: (teamID: string, cpID: string, sID: string, snapshot_id: string) =>
+			put<{ snapshot_id: string }>(`/teams/${teamID}/capacity/${cpID}/sprints/${sID}/snapshot`, { snapshot_id }),
+		createSnapshot: (teamID: string, cpID: string, sID: string, body: { auto_refresh_enabled: boolean; auto_refresh_time?: string; auto_refresh_timezone?: string }) =>
+			post<{ snapshot_id: string }>(`/teams/${teamID}/capacity/${cpID}/sprints/${sID}/snapshot`, body),
+		forecast: (teamID: string) => get<Forecast>(`/teams/${teamID}/forecast`),
 		upsertLeave: (teamID: string, cpID: string, sID: string, member_id: string, leaves: number) =>
 			post<CapacityPlan>(`/teams/${teamID}/capacity/${cpID}/sprints/${sID}/leaves`, { member_id, leaves }),
 	},

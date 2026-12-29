@@ -129,6 +129,11 @@ func main() {
 		r.Put(prefix+"/{teamID}/capacity/{cpID}/sprints/{sprintID}", capacityH.UpdateSprint)
 		r.Delete(prefix+"/{teamID}/capacity/{cpID}/sprints/{sprintID}", capacityH.DeleteSprint)
 		r.Post(prefix+"/{teamID}/capacity/{cpID}/sprints/{sprintID}/leaves", capacityH.UpsertLeave)
+		r.Put(prefix+"/{teamID}/capacity/{cpID}/sprints/{sprintID}/snapshot", jiraH.LinkSprintSnapshot)
+		r.Post(prefix+"/{teamID}/capacity/{cpID}/sprints/{sprintID}/snapshot", jiraH.CreateSprintSnapshot)
+
+		// Planned against delivered
+		r.Get(prefix+"/{teamID}/forecast", jiraH.GetForecast)
 
 		// Presentations
 		r.Get(prefix+"/{teamID}/presentations", presH.List)

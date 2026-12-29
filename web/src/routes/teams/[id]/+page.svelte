@@ -553,6 +553,9 @@
     </div>
 
     {#if activeTab === 'overview'}
+      <p style="margin:4px 0 12px;">
+        <a class="link" href="/teams/{teamID}/forecast">Planning forecast: planned vs delivered <Icon name="arrow-right" size={13} /></a>
+      </p>
       <div class="overview">
         <!-- Capacity plans -->
         <section class="card clip">

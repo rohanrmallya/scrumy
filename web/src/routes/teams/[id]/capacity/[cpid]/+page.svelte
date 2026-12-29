@@ -1,13 +1,17 @@
 <script lang="ts">
   import Alert from '$lib/components/Alert.svelte';
+  import ForecastAdvice from '$lib/components/ForecastAdvice.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import SprintSnapshot from '$lib/components/SprintSnapshot.svelte';
+  import { dailyRefresh } from '$lib/forecast';
+  import { timezoneLabel } from '$lib/schedule';
   import { page } from '$app/stores';
   import { formatDay } from '$lib/format';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type CapacityPlan, type TeamMate, type TeamMember, type Sprint, type CapacitySummary } from '$lib/api';
+  import { api, type CapacityPlan, type TeamMate, type TeamMember, type Sprint, type CapacitySummary, type Forecast } from '$lib/api';
 
-  const teamID = $derived($page.params.id);
+  const teamID = $derived($page.params.id as string);
   const cpID = $derived($page.params.cpid);
   const isNew = $derived(cpID === 'new');
 
@@ -22,6 +26,18 @@
   let summaryLoading = $state(false);
   let error = $state('');
   let expandedSprints = $state<Set<string>>(new Set());
+
+  // Snapshots and what was delivered
+  let forecast = $state<Forecast | null>(null);
+  let jiraConfigured = $state(false);
+  let withSnapshot = $state(true); // create one along with a new sprint
+  let creatingSnapshots = $state(false);
+  const unlinkedSprints = $derived((cp.sprints || []).filter(s => !s.snapshot_id));
+  // The first sprint of this plan that hasn't started is the one still being planned.
+  const nextSprint = $derived(
+    forecast?.sprints.find(s => s.plan_id === cp.id && s.state === 'upcoming')
+      ?? forecast?.sprints.find(s => s.plan_id === cp.id && s.state === 'active')
+  );
 
   // Add person form
   let newMemberName = $state('');
@@ -72,10 +88,12 @@
     error = '';
     summary = null;
     teamMates = [];
+    forecast = null;
     try {
       cp = await api.capacity.get(team, id);
       // The plan is still usable if the team mate list can't be loaded
       teamMates = await api.teams.mates.list(team).catch(() => []);
+      jiraConfigured = await api.teams.get(team).then(t => !!t.jira_url && !!t.jira_token_set, () => false);
       // Expand first sprint by default
       if (cp.sprints?.length) expandedSprints = new Set([cp.sprints[0].id]);
       await refreshSummary();
@@ -88,8 +106,30 @@
     summaryLoading = true;
     try {
       summary = await api.capacity.summary(teamID, cp.id);
+      forecast = await api.capacity.forecast(teamID);
     } catch {}
     finally { summaryLoading = false; }
+  }
+
+  async function reloadLinks() {
+    cp = await api.capacity.get(teamID, cp.id);
+    await refreshSummary();
+  }
+
+  async function createMissingSnapshots() {
+    creatingSnapshots = true;
+    error = '';
+    try {
+      // One at a time: each one reads from Jira
+      for (const s of unlinkedSprints) {
+        await api.capacity.createSnapshot(teamID, cp.id, s.id, dailyRefresh());
+      }
+    } catch (e: any) {
+      error = e.message;
+    } finally {
+      await reloadLinks();
+      creatingSnapshots = false;
+    }
   }
 
   async function saveVelocity() {
@@ -193,7 +233,16 @@
     }
     newSprintName = ''; newSprintStart = ''; newSprintEnd = '';
     showAddSprint = false;
-    await refreshSummary();
+    if (addedSprint && jiraConfigured && withSnapshot) {
+      try {
+        await api.capacity.createSnapshot(teamID, cp.id, addedSprint.id, dailyRefresh());
+      } catch (e: any) {
+        error = `${addedSprint.name} was added, but its snapshot was not created: ${e.message}`;
+      }
+      await reloadLinks();
+    } else {
+      await refreshSummary();
+    }
   }
 
   function startEditSprint(sprint: Sprint, e?: Event) {
@@ -420,7 +469,15 @@
         <div class="card clip">
           <div class="card-header">
             <h2>Sprints & leaves</h2>
-            <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddSprint = !showAddSprint}><Icon name="plus" size={14} /> Add sprint</button>
+            <div class="flex gap-2 wrap">
+              {#if jiraConfigured && unlinkedSprints.length > 0}
+                <button type="button" class="btn btn-ghost btn-sm" onclick={createMissingSnapshots} disabled={creatingSnapshots}
+                  title="Named after each sprint, refreshed daily at 23:00 {timezoneLabel()} while it runs">
+                  {creatingSnapshots ? 'Creating…' : `Create missing snapshots (${unlinkedSprints.length})`}
+                </button>
+              {/if}
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => showAddSprint = !showAddSprint}><Icon name="plus" size={14} /> Add sprint</button>
+            </div>
           </div>
 
           {#if showAddSprint}
@@ -441,6 +498,12 @@
                 <button type="button" class="btn btn-secondary btn-sm" onclick={() => { showAddSprint=false; }}>Cancel</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick={addSprint} disabled={!newSprintStart || !newSprintEnd}>Add</button>
               </div>
+              {#if jiraConfigured}
+                <label class="check" style="flex-basis:100%;">
+                  <input type="checkbox" bind:checked={withSnapshot} />
+                  Create a Jira snapshot with this name, refreshed daily at 23:00 {timezoneLabel()}
+                </label>
+              {/if}
             </div>
           {/if}
 
@@ -494,6 +557,10 @@
 
                   {#if expandedSprints.has(sprint.id)}
                     <div style="padding:0 0 16px;">
+                      {#if forecast}
+                        <SprintSnapshot teamID={teamID!} cpID={cp.id} {sprint} {forecast} {jiraConfigured}
+                          onchange={reloadLinks} onerror={(m) => (error = m)} />
+                      {/if}
                       <table class="table" >
                         <thead>
                           <tr>
@@ -534,12 +601,19 @@
           </div>
         </div>
 
+        {#if forecast && nextSprint}
+          <ForecastAdvice {forecast} sprint={nextSprint} />
+        {/if}
+
         <!-- Summary -->
         {#if summary}
           <div class="card clip">
             <div class="card-header">
               <h2>Summary</h2>
-              <span class="text-xs text-faint">Updates as you edit</span>
+              <span class="flex items-center gap-3">
+                <span class="text-xs text-faint">Updates as you edit</span>
+                <a class="btn btn-ghost btn-sm" href="/teams/{teamID}/forecast">Planned vs delivered <Icon name="arrow-right" size={13} /></a>
+              </span>
             </div>
             <div style="overflow-x:auto;">
               <table class="table">
