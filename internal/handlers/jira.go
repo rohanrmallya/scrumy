@@ -210,8 +210,8 @@ func (h *JiraHandler) CreateSnapshot(w http.ResponseWriter, r *http.Request) {
 	_, err = h.DB.Exec(`
 		INSERT INTO jira_snapshots (
 			id, team_id, name, start_date, end_date, all_worklogs, data,
-			auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone, next_run_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone, next_run_at, data_fetched_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 	`, id, teamID, body.Name, body.StartDate, body.EndDate, body.AllWorklogs, string(jsonData),
 		body.AutoRefreshEnabled, body.AutoRefreshTime, body.Timezone, nextRunAtVal)
 	if err != nil {
@@ -571,7 +571,7 @@ func (h *JiraHandler) executeSnapshotRefresh(teamID, id string) (*models.JiraSna
 
 	_, err = tx.Exec(`
 		UPDATE jira_snapshots 
-		SET data = ?, updated_at = CURRENT_TIMESTAMP
+		SET data = ?, data_fetched_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND team_id = ?
 	`, string(jsonData), id, teamID)
 	if err != nil {
@@ -838,7 +838,7 @@ func (h *JiraHandler) UpdateSnapshot(w http.ResponseWriter, r *http.Request) {
 	if dataJson != nil {
 		_, err = h.DB.Exec(`
 			UPDATE jira_snapshots 
-			SET name = ?, start_date = ?, end_date = ?, data = ?,
+			SET name = ?, start_date = ?, end_date = ?, data = ?, data_fetched_at = CURRENT_TIMESTAMP,
 			    auto_refresh_enabled = ?, auto_refresh_time = ?, auto_refresh_timezone = ?, next_run_at = ?,
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = ? AND team_id = ?

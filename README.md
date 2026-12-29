@@ -52,6 +52,27 @@ Add people with the share of their time the team gets, add sprints, and enter ea
 
 Weekdays are Monday to Friday. Public holidays are not known to Scrumy, so enter them as leave.
 
+### Planning forecast
+
+Link a sprint to a snapshot and Scrumy compares what you planned with what was delivered.
+
+![The planning forecast with velocity, a planned against delivered chart and a table of sprints](docs/images/forecast.png)
+
+In a capacity plan, a new sprint gets a snapshot with the same name and dates, refreshed daily at 23:00, unless you untick the box. For sprints you already have, use **Create missing snapshots**, or open a sprint to create one or link an existing one. You can also link from a snapshot's page. Creating snapshots needs the [Jira connection](#jira-connection).
+
+The capacity plan then comments on the sprint being planned, for example "Your target is 31, but you averaged 26 over the last three sprints", and says what the previous sprint left unfinished. **Planning forecast** on the team page shows the velocity trend and, for each sprint:
+
+| Figure | What it counts |
+|---|---|
+| Planned | the sprint's target in the capacity plan, as the plan stands now |
+| Delivered | points on issues that reached Done between the sprint's dates |
+| Unplanned | delivered points and logged hours on issues labelled unplanned |
+| Spillover | issues in the snapshot that were not Done by the end date |
+
+Velocity is the average delivered by the last three finished sprints, across all the team's plans. A sprint counts only if its snapshot was fetched on or after its last day.
+
+A snapshot holds only issues that changed status category or had time logged, so committed work that nobody touched does not show as spillover. Delivered can differ from a snapshot's **Points done**, which also counts issues finished outside the dates.
+
 ### Jira connection
 
 Each team has its own connection, under **Settings** on the team page.
@@ -105,7 +126,7 @@ Scrumy builds two kinds of slide deck:
 
 ![The presentation editor with contributors and sprint data](docs/images/presentation-editor.png)
 
-You fill in a form and the template lays out the slides. **Import from snapshots** fills in points, hours and hours per point, and **Add from snapshots** lists everyone who logged time. Planned capacity, spillovers and epics are not in Jira snapshots, so enter those yourself.
+You fill in a form and the template lays out the slides. **Import from snapshots** fills in points, hours, hours per point and spillovers, plus planned capacity if the snapshots are linked to sprints. **Add from snapshots** lists everyone who logged time. Epics are not in Jira snapshots, so enter those yourself.
 
 Publish the deck to present it. Move with the arrow keys and press Escape to leave. On a retro's feedback slide you can add items while the team talks.
 

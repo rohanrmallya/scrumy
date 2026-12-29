@@ -351,6 +351,23 @@ func (db *DB) Migrate() error {
 		}
 	}
 
+	// Migration 12: Link sprints to snapshots, and record when snapshot data was fetched
+	if !columnExists(db, "jira_snapshots", "data_fetched_at") {
+		log.Println("⚡ Migrating: adding data_fetched_at to jira_snapshots table")
+		if _, err := db.Exec("ALTER TABLE jira_snapshots ADD COLUMN data_fetched_at DATETIME"); err != nil {
+			return fmt.Errorf("add data_fetched_at column: %w", err)
+		}
+	}
+	if !columnExists(db, "sprints", "snapshot_id") {
+		log.Println("⚡ Migrating: adding snapshot_id to sprints table")
+		if _, err := db.Exec("ALTER TABLE sprints ADD COLUMN snapshot_id TEXT REFERENCES jira_snapshots(id) ON DELETE SET NULL"); err != nil {
+			return fmt.Errorf("add snapshot_id column to sprints: %w", err)
+		}
+	}
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_sprints_snapshot_id ON sprints(snapshot_id)"); err != nil {
+		return fmt.Errorf("create sprints snapshot index: %w", err)
+	}
+
 	return nil
 }
 

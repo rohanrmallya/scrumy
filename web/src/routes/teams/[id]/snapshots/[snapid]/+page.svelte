@@ -10,6 +10,8 @@
   import { goto } from '$app/navigation';
   import { api, type JiraSnapshot, type Team, type TeamMate, type JiraUserRefreshDelta, type JiraLeaderboardEntry, type SnapshotDemo } from '$lib/api';
   import SnapshotDemos from '$lib/components/SnapshotDemos.svelte';
+  import SnapshotSprints from '$lib/components/SnapshotSprints.svelte';
+  import { sprintFigures } from '$lib/forecast';
   import { deltaClass, signed } from '$lib/format';
 
   const teamID = $derived($page.params.id as string);
@@ -830,15 +832,18 @@
         sprint_name: snapshot.name,
       });
 
+      const figures = sprintFigures(await api.capacity.forecast(teamID), [snapshot.id]);
+      const delivered = figures?.delivered_sp ?? snapshot.data.totals.total_story_points;
+
       const content = {
         previous_data: {
-          total_sp_delivered: snapshot.data.totals.total_story_points,
+          total_sp_delivered: delivered,
           total_hours_logged: computedData.totalHoursLogged,
           total_work_logs: computedData.totalWorkLogs,
           avg_hours_per_sp: computedData.avgHoursPerSP,
-          planned_sp: 0,
-          executed_sp: snapshot.data.totals.total_story_points,
-          spillovers: 0,
+          planned_sp: figures?.planned_sp ?? 0,
+          executed_sp: delivered,
+          spillovers: figures?.spillovers ?? 0,
           total_epics_delivered: 0,
         },
         feedback: ['', ''],
@@ -1016,6 +1021,8 @@
         {/if}
       </div>
     </div>
+
+    <SnapshotSprints {teamID} {snapshotID} canEdit={!!team?.is_admin} />
 
     <div class="tabs">
       <button class="tab-btn" class:active={activeTab === 'overview'} onclick={() => (activeTab = 'overview')}>Overview</button>

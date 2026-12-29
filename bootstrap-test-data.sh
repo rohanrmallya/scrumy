@@ -254,6 +254,12 @@ INSERT INTO jira_snapshots (id, team_id, name, start_date, end_date, all_worklog
   ('snap-s24-001', 'plan-phoenix-001', 'Sprint 24 Retro', '2026-06-02', '2026-06-13', 0, '$(esc "$SNAP_S24_JSON")', datetime('now','-12 days'), datetime('now','-2 days')),
   ('snap-s25-002', 'plan-phoenix-001', 'Sprint 25 Retro', '2026-06-16', '2026-06-27', 0, '$(esc "$SNAP_S25_JSON")', datetime('now','-5 days'), datetime('now','-1 day'));
 
+-- Sprints linked to what they delivered, and one still to come for the forecast to comment on.
+UPDATE sprints SET snapshot_id = 'snap-s24-001' WHERE id = 'spr-24-001';
+UPDATE sprints SET snapshot_id = 'snap-s25-002' WHERE id = 'spr-25-002';
+INSERT INTO sprints (id, capacity_plan_id, name, start_date, end_date, sort_order) VALUES
+  ('spr-next-006', 'cap-phoenix-q3-002', 'Sprint 28', date('now','+7 days'), date('now','+18 days'), 2);
+
 -- Refresh history: each row shows prev -> new growth plus per-user deltas.
 INSERT INTO jira_snapshot_refresh_logs (id, snapshot_id, prev_story_points, new_story_points, prev_hours_logged, new_hours_logged, prev_worklogs_count, new_worklogs_count, prev_issues_count, new_issues_count, refreshed_at, user_deltas, user_deltas_all) VALUES
   ('ref-s24-000', 'snap-s24-001', 8, 11, 18.0, 26.0, 4, 6, 2, 3, datetime('now','-11 days'), '$(esc "$DELTAS_S24_R0")', '$(esc "$DELTAS_S24_R0_ALL")'),

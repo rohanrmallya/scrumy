@@ -230,6 +230,7 @@ type Sprint struct {
 	StartDate      string        `json:"start_date"` // YYYY-MM-DD
 	EndDate        string        `json:"end_date"`   // YYYY-MM-DD
 	SortOrder      int           `json:"sort_order"`
+	SnapshotID     string        `json:"snapshot_id"` // empty if no snapshot is linked
 	Leaves         []SprintLeave `json:"leaves,omitempty"`
 }
 
@@ -376,4 +377,53 @@ type SavedJourney struct {
 	RefreshedAt   *time.Time   `json:"refreshed_at"`
 	CanDelete     bool         `json:"can_delete"`
 	Data          *UserJourney `json:"data,omitempty"` // left out of lists
+}
+
+// DeliveryStats is what a snapshot says happened between its start and end dates.
+type DeliveryStats struct {
+	DeliveredSP          float64 `json:"delivered_sp"`
+	DeliveredUnplannedSP float64 `json:"delivered_unplanned_sp"`
+	SpilloverCount       int     `json:"spillover_count"` // issues not done by the end date
+	SpilloverSP          float64 `json:"spillover_sp"`
+	UnplannedCount       int     `json:"unplanned_count"`
+	UnplannedHours       float64 `json:"unplanned_hours"`
+	HoursLogged          float64 `json:"hours_logged"`
+}
+
+// ForecastSnapshot is a snapshot's delivery figures and the sprint it is compared with.
+type ForecastSnapshot struct {
+	ID        string        `json:"id"`
+	Name      string        `json:"name"`
+	StartDate string        `json:"start_date"`
+	EndDate   string        `json:"end_date"`
+	DataState string        `json:"data_state"` // none | partial | complete
+	Stats     DeliveryStats `json:"stats"`
+	PlannedSP *float64      `json:"planned_sp"` // target of the linked sprint, null if unlinked
+}
+
+// ForecastSprint is one capacity plan sprint next to what its snapshot shows.
+type ForecastSprint struct {
+	SprintID   string  `json:"sprint_id"`
+	SprintName string  `json:"sprint_name"`
+	PlanID     string  `json:"plan_id"`
+	PlanName   string  `json:"plan_name"`
+	StartDate  string  `json:"start_date"`
+	EndDate    string  `json:"end_date"`
+	State      string  `json:"state"` // upcoming | active | finished
+	TargetSP   float64 `json:"target_sp"`
+	SnapshotID string  `json:"snapshot_id"`
+	// InHistory marks the one row per snapshot used for trends, when several plans link it.
+	InHistory bool `json:"in_history"`
+}
+
+// Velocity is the average delivered by the most recent finished sprints.
+type Velocity struct {
+	Average float64 `json:"average"`
+	Sprints int     `json:"sprints"` // how many went into the average, 0 if there is no history
+}
+
+type Forecast struct {
+	Velocity  Velocity           `json:"velocity"`
+	Sprints   []ForecastSprint   `json:"sprints"`
+	Snapshots []ForecastSnapshot `json:"snapshots"`
 }

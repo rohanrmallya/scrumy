@@ -414,13 +414,13 @@ func (h *CapacityHandler) loadFull(id string) (models.CapacityPlan, error) {
 
 	// sprints
 	var sRows *sql.Rows
-	sRows, err = h.DB.Query(`SELECT id, capacity_plan_id, name, start_date, end_date, sort_order FROM sprints WHERE capacity_plan_id=? ORDER BY start_date ASC, sort_order ASC, name ASC`, id)
+	sRows, err = h.DB.Query(`SELECT id, capacity_plan_id, name, start_date, end_date, sort_order, COALESCE(snapshot_id, '') FROM sprints WHERE capacity_plan_id=? ORDER BY start_date ASC, sort_order ASC, name ASC`, id)
 	if err != nil {
 		return cp, err
 	}
 	for sRows.Next() {
 		var s models.Sprint
-		sRows.Scan(&s.ID, &s.CapacityPlanID, &s.Name, &s.StartDate, &s.EndDate, &s.SortOrder)
+		sRows.Scan(&s.ID, &s.CapacityPlanID, &s.Name, &s.StartDate, &s.EndDate, &s.SortOrder, &s.SnapshotID)
 		cp.Sprints = append(cp.Sprints, s)
 	}
 	sRows.Close()
