@@ -90,7 +90,7 @@ A snapshot is a saved copy of the team's Jira issues and worklogs for a date ran
 
 The overview shows points finished and in progress, hours logged, and hours per point. Open a person to see which issues their time went to. The small green number is what the latest refresh added.
 
-Only time logged inside the date range counts, unless you tick **Include all worklogs**. Team mates with no hours are listed in a warning, and people who logged time but aren't on the team can be added from here. **Export CSV** downloads one row per person and issue.
+Only time logged inside the date range counts, unless you tick **Include all worklogs**. Team mates with no hours are listed in a warning, as are those who added no time between the last two refreshes, and people who logged time but aren't on the team can be added from here. **Export CSV** downloads one row per person and issue.
 
 #### Planned and unplanned work
 

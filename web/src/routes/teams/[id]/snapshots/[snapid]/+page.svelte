@@ -599,6 +599,21 @@
     });
   });
 
+  // The latest refresh is compared with the one before it, or with the snapshot's creation.
+  const previousRefreshAt = $derived(
+    snapshot?.refresh_history?.[1]?.refreshed_at || snapshot?.created_at || ''
+  );
+
+  // Team mates who added no time in the latest refresh. Those with nothing at all
+  // are already listed by the period warning.
+  const idleSinceRefreshTeamMates = $derived.by(() => {
+    if (!latestRefresh) return [];
+    const logged = Object.values(userDeltaMap)
+      .filter(d => d.hours_delta > 0 || d.issue_deltas?.some(i => i.hours_delta > 0))
+      .map(findTeamMate);
+    return teamMates.filter(mate => !zeroWorklogTeamMates.includes(mate) && !logged.includes(mate));
+  });
+
   async function addContributorToTeam(entry: JiraLeaderboardEntry) {
     addingMateName = entry.author_name;
     mateActionNotice = '';
@@ -1053,6 +1068,13 @@
           <Alert tone="warning">
             <strong class="font-medium">{zeroWorklogTeamMates.length} team mate{zeroWorklogTeamMates.length === 1 ? ' has' : 's have'} no hours logged in this period</strong>
             {@render zeroMembers(zeroWorklogTeamMates)}
+          </Alert>
+        {/if}
+
+        {#if idleSinceRefreshTeamMates.length > 0}
+          <Alert tone="warning">
+            <strong class="font-medium">{idleSinceRefreshTeamMates.length} team mate{idleSinceRefreshTeamMates.length === 1 ? ' has' : 's have'} logged no new time since the refresh on {formatHistoryDateTime(previousRefreshAt)}</strong>
+            {@render zeroMembers(idleSinceRefreshTeamMates)}
           </Alert>
         {/if}
 
