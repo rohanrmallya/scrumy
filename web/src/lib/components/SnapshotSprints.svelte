@@ -53,7 +53,7 @@
         {/if}
       </span>
     {/each}
-    {#if canEdit && free.length > 0}
+    {#if canEdit && linked.length === 0 && free.length > 0}
       <select class="input input-sm" style="width:auto;" aria-label="Link a sprint" disabled={busy} onchange={(e) => add(e.currentTarget)}>
         <option value="">Link a sprint…</option>
         {#each free as s (s.sprint_id)}
