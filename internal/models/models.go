@@ -375,7 +375,10 @@ type SavedJourney struct {
 	CreatedAt     *time.Time   `json:"created_at"`
 	RefreshedAt   *time.Time   `json:"refreshed_at"`
 	CanDelete     bool         `json:"can_delete"`
+	CanHighlight  bool         `json:"can_highlight"`  // only whoever saved it
 	Data          *UserJourney `json:"data,omitempty"` // left out of lists
+	// Notes of the highlighted work items, by issue key. A note may be empty.
+	Highlights map[string]string `json:"highlights,omitempty"` // left out of lists
 }
 
 // DeliveryStats is what a snapshot says happened between its start and end dates.

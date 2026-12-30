@@ -40,6 +40,19 @@
     }
   }
 
+  // A null note removes the highlight.
+  async function highlight(key: string, note: string | null) {
+    error = '';
+    try {
+      saved = note === null
+        ? await api.jira.deleteHighlight(teamID, journeyID, key)
+        : await api.jira.saveHighlight(teamID, journeyID, key, note);
+    } catch (e: any) {
+      error = `Highlight not saved: ${e.message}`;
+      throw e;
+    }
+  }
+
   async function remove() {
     if (!confirm('Delete this saved journey?')) return;
     try {
@@ -87,7 +100,12 @@
 
     <div class="card">
       <div class="card-body">
-        <JourneyResults journey={saved.data} {jiraURL} />
+        <JourneyResults
+          journey={saved.data}
+          {jiraURL}
+          highlights={saved.highlights ?? {}}
+          onHighlight={saved.can_highlight ? highlight : undefined}
+        />
       </div>
     </div>
   {/if}

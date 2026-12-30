@@ -147,9 +147,15 @@ If you give an email but no Jira account ID, Scrumy tries to look the ID up in J
 
 A user journey lists what one person worked on between two dates, up to a year apart. It is useful for a review or a self-assessment.
 
-![A user journey grouped by month, with story points, hours and completion dates](docs/images/user-journey.png)
+![A user journey summarised by work item type, with hours, owned, logged and done counts](docs/images/user-journey.png)
 
 It includes issues they logged time on and issues assigned to them that were completed in the period, from any project the team's Jira account can read. You can save a journey, refresh it later, or export it as CSV.
+
+**Summary by type** shows hours logged and the number of items owned, logged on and done for each Jira issue type. **Work items** lists them by month. You can filter both by activity, status, type and hours.
+
+Whoever saved a journey can highlight work items in it and add a short note to each. Everyone who can see the journey can filter on **Highlighted only**. Highlights are kept when the journey is refreshed.
+
+![Work items grouped by month, with two highlighted and annotated](docs/images/user-journey-items.png)
 
 People can generate their own journey. Team admins can generate one for anyone on the team. A saved journey is visible only to its subject and to team admins.
 

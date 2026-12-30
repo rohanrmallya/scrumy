@@ -73,7 +73,47 @@ func TestSavedUserJourneys(t *testing.T) {
 	call(jiraH.RefreshUserJourney, bob, saved.ID, "", 404)
 	call(jiraH.DeleteUserJourney, bob, saved.ID, "", 404)
 
-	call(jiraH.RefreshUserJourney, alice, saved.ID, "", 200)
+	// Only whoever saved it may highlight, and highlights survive a refresh.
+	key := saved.Data.Items[0].Key
+	highlight := func(h http.HandlerFunc, user *models.User, issueKey, body string, want int) models.SavedJourney {
+		t.Helper()
+		rctx := chi.NewRouteContext()
+		rctx.URLParams.Add("teamID", "t1")
+		rctx.URLParams.Add("journeyID", saved.ID)
+		rctx.URLParams.Add("issueKey", issueKey)
+		ctx := context.WithValue(context.Background(), chi.RouteCtxKey, rctx)
+		ctx = context.WithValue(ctx, userContextKey, user)
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest("PUT", "/", strings.NewReader(body)).WithContext(ctx))
+		if rec.Code != want {
+			t.Fatalf("status %d, want %d: %s", rec.Code, want, rec.Body)
+		}
+		var j models.SavedJourney
+		if want == 200 {
+			if err := json.Unmarshal(rec.Body.Bytes(), &j); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return j
+	}
+	highlight(jiraH.SaveJourneyHighlight, alice, key, `{}`, 403)
+	highlight(jiraH.SaveJourneyHighlight, bob, key, `{}`, 404)
+	highlight(jiraH.SaveJourneyHighlight, lead, "NOPE-1", `{}`, 404)
+	highlight(jiraH.SaveJourneyHighlight, lead, key, `{"note":"`+strings.Repeat("é", 281)+`"}`, 400)
+	highlight(jiraH.SaveJourneyHighlight, lead, key, `{"note":"first"}`, 200)
+	highlight(jiraH.SaveJourneyHighlight, lead, key, `{"note":" Led the rollout "}`, 200)
+
+	var refreshed models.SavedJourney
+	if err := json.Unmarshal(call(jiraH.RefreshUserJourney, alice, saved.ID, "", 200), &refreshed); err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.Highlights[key] != "Led the rollout" || refreshed.CanHighlight {
+		t.Fatalf("unexpected highlights %+v", refreshed)
+	}
+	highlight(jiraH.DeleteJourneyHighlight, alice, key, "", 403)
+	if got := highlight(jiraH.DeleteJourneyHighlight, lead, key, "", 200); len(got.Highlights) != 0 {
+		t.Fatalf("highlight was not removed: %+v", got.Highlights)
+	}
 	// Alice did not save it, so only an admin can delete it.
 	call(jiraH.DeleteUserJourney, alice, saved.ID, "", 403)
 	call(jiraH.DeleteUserJourney, lead, saved.ID, "", 200)

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"scrumy/internal/models"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -197,6 +199,7 @@ func (h *JiraHandler) savedJourneys(user *models.User, teamID, id string) ([]mod
 		}
 		j.CreatedAt, j.RefreshedAt = parseDBTime(createdAt), parseDBTime(refreshedAt)
 		j.CanDelete = isAdmin || createdBy == user.ID
+		j.CanHighlight = createdBy == user.ID
 		if data != "" {
 			if err := json.Unmarshal([]byte(data), &j.Data); err != nil {
 				return nil, err
@@ -219,7 +222,95 @@ func (h *JiraHandler) savedJourney(w http.ResponseWriter, user *models.User, tea
 		respondErr(w, http.StatusNotFound, "journey not found")
 		return nil
 	}
+	highlights, err := h.journeyHighlights(id)
+	if err != nil {
+		respondErr(w, http.StatusInternalServerError, err.Error())
+		return nil
+	}
+	journeys[0].Highlights = highlights
 	return &journeys[0]
+}
+
+func (h *JiraHandler) journeyHighlights(journeyID string) (map[string]string, error) {
+	rows, err := h.DB.Query("SELECT issue_key, note FROM user_journey_highlights WHERE journey_id = ?", journeyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	highlights := map[string]string{}
+	for rows.Next() {
+		var key, note string
+		if err := rows.Scan(&key, &note); err != nil {
+			return nil, err
+		}
+		highlights[key] = note
+	}
+	return highlights, rows.Err()
+}
+
+const maxHighlightNote = 280
+
+// highlightTarget loads the journey and work item named in the URL, for a change
+// to its highlight. Only whoever saved the journey may make one.
+func (h *JiraHandler) highlightTarget(w http.ResponseWriter, r *http.Request) (*models.User, *models.SavedJourney, string) {
+	user := h.requireUser(w, r)
+	if user == nil {
+		return nil, nil, ""
+	}
+	saved := h.savedJourney(w, user, teamIDParam(r), chi.URLParam(r, "journeyID"))
+	if saved == nil {
+		return nil, nil, ""
+	}
+	if !saved.CanHighlight {
+		respondErr(w, http.StatusForbidden, "only whoever saved this journey can highlight its work items")
+		return nil, nil, ""
+	}
+	return user, saved, chi.URLParam(r, "issueKey")
+}
+
+// SaveJourneyHighlight highlights a work item, or changes the note on one.
+func (h *JiraHandler) SaveJourneyHighlight(w http.ResponseWriter, r *http.Request) {
+	user, saved, key := h.highlightTarget(w, r)
+	if saved == nil {
+		return
+	}
+	var body struct {
+		Note string `json:"note"`
+	}
+	if err := decode(r, &body); err != nil {
+		respondErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	note := strings.TrimSpace(body.Note)
+	if utf8.RuneCountInString(note) > maxHighlightNote {
+		respondErr(w, http.StatusBadRequest, fmt.Sprintf("a note can be at most %d characters", maxHighlightNote))
+		return
+	}
+	if saved.Data == nil || !slices.ContainsFunc(saved.Data.Items, func(i models.UserJourneyItem) bool { return i.Key == key }) {
+		respondErr(w, http.StatusNotFound, "work item not in this journey")
+		return
+	}
+	if _, err := h.DB.Exec(`
+		INSERT INTO user_journey_highlights (journey_id, issue_key, note) VALUES (?, ?, ?)
+		ON CONFLICT (journey_id, issue_key) DO UPDATE SET note = excluded.note
+	`, saved.ID, key, note); err != nil {
+		respondErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.respondSavedJourney(w, http.StatusOK, user, saved.TeamID, saved.ID)
+}
+
+func (h *JiraHandler) DeleteJourneyHighlight(w http.ResponseWriter, r *http.Request) {
+	user, saved, key := h.highlightTarget(w, r)
+	if saved == nil {
+		return
+	}
+	if _, err := h.DB.Exec("DELETE FROM user_journey_highlights WHERE journey_id = ? AND issue_key = ?", saved.ID, key); err != nil {
+		respondErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.respondSavedJourney(w, http.StatusOK, user, saved.TeamID, saved.ID)
 }
 
 func (h *JiraHandler) respondSavedJourney(w http.ResponseWriter, status int, user *models.User, teamID, id string) {

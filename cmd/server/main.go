@@ -103,6 +103,8 @@ func main() {
 		r.Get(prefix+"/{teamID}/user-journeys/{journeyID}", jiraH.GetUserJourney)
 		r.Post(prefix+"/{teamID}/user-journeys/{journeyID}/refresh", jiraH.RefreshUserJourney)
 		r.Delete(prefix+"/{teamID}/user-journeys/{journeyID}", jiraH.DeleteUserJourney)
+		r.Put(prefix+"/{teamID}/user-journeys/{journeyID}/highlights/{issueKey}", jiraH.SaveJourneyHighlight)
+		r.Delete(prefix+"/{teamID}/user-journeys/{journeyID}/highlights/{issueKey}", jiraH.DeleteJourneyHighlight)
 
 		// Jira Auto-Refresh Jobs & Audits
 		r.Get(prefix+"/{teamID}/jira/auto-refresh/jobs", jiraH.GetTeamAutoRefreshJobs)

@@ -211,3 +211,12 @@ CREATE TABLE IF NOT EXISTS user_journeys (
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_journeys_team_id ON user_journeys(team_id);
+
+-- Work items the person who saved a journey marked as worth attention. Kept apart
+-- from the journey's data so that they survive a refresh from Jira.
+CREATE TABLE IF NOT EXISTS user_journey_highlights (
+    journey_id TEXT NOT NULL REFERENCES user_journeys(id) ON DELETE CASCADE,
+    issue_key  TEXT NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (journey_id, issue_key)
+);

@@ -127,6 +127,8 @@ try {
 
 	await open(`${TEAM}/journeys/journey-alice-001`);
 	await shot('user-journey', Infinity);
+	await tab('Work items');
+	await shot('user-journey-items', Infinity);
 
 	await open(`${TEAM}/presentations/pres-retro-25-003/edit`);
 	await shot('presentation-editor');

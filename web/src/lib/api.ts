@@ -463,7 +463,9 @@ export interface SavedJourney {
 	created_at: string;
 	refreshed_at: string;
 	can_delete: boolean;
+	can_highlight: boolean; // only whoever saved it
 	data?: UserJourney; // left out of lists
+	highlights?: Record<string, string>; // note by issue key; absent when there are none
 }
 
 export interface JourneyRequest {
@@ -545,6 +547,10 @@ export const api = {
 		getJourney: (teamID: string, id: string) => get<SavedJourney>(`/teams/${teamID}/user-journeys/${id}`),
 		refreshJourney: (teamID: string, id: string) => post<SavedJourney>(`/teams/${teamID}/user-journeys/${id}/refresh`),
 		deleteJourney: (teamID: string, id: string) => del<{ deleted: boolean }>(`/teams/${teamID}/user-journeys/${id}`),
+		saveHighlight: (teamID: string, id: string, issueKey: string, note: string) =>
+			put<SavedJourney>(`/teams/${teamID}/user-journeys/${id}/highlights/${issueKey}`, { note }),
+		deleteHighlight: (teamID: string, id: string, issueKey: string) =>
+			del<SavedJourney>(`/teams/${teamID}/user-journeys/${id}/highlights/${issueKey}`),
 		saveSettings: (teamID: string, settings: JiraSettings) => put<{ updated: boolean }>(`/teams/${teamID}/jira/settings`, settings),
 		testConnection: (teamID: string, settings: Partial<JiraSettings>) => post<{ ok: boolean }>(`/teams/${teamID}/jira/test-connection`, settings),
 		createSnapshot: (teamID: string, body: { name: string; start_date: string; end_date: string; all_worklogs: boolean; auto_refresh_enabled?: boolean; auto_refresh_time?: string; auto_refresh_timezone?: string }) => post<JiraSnapshot>(`/teams/${teamID}/jira/snapshots`, body),

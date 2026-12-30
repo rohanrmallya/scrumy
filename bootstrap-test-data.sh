@@ -280,6 +280,9 @@ INSERT INTO snapshot_demos (snapshot_id, issue_key, summary, scheduled_at) VALUE
 -- A saved user journey. Refreshing it re-reads jira_mock.json, which replaces this data.
 INSERT INTO user_journeys (id, team_id, name, mate_id, subject_user_id, subject_name, account_id, start_date, end_date, data, created_by) VALUES
   ('journey-alice-001', 'plan-phoenix-001', 'Alice, Q2 review', 'mate-001', 'user-alice-001', 'Alice Cooper', 'jira-alice-101', '2026-04-01', '2026-06-27', '$(esc "$JOURNEY_ALICE_JSON")', '$ROOT_ID');
+INSERT INTO user_journey_highlights (journey_id, issue_key, note) VALUES
+  ('journey-alice-001', 'PHX-201', 'Unblocked the enterprise rollout'),
+  ('journey-alice-001', 'PHX-093', 'Decision the later auth work was built on');
 
 -- Presentations (intro + retro, default + minimalist, draft + published).
 INSERT INTO presentations (id, team_id, type, template_id, title, status, sprint_name, created_at, updated_at) VALUES
