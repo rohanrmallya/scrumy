@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -130,6 +131,32 @@ func TestAutoRefreshActiveDateEnforcement(t *testing.T) {
 		Scan(&status, &msg)
 	if status != "skipped" {
 		t.Errorf("expected snapshot last_auto_refresh_status='skipped', got %q", status)
+	}
+
+	// An ended job is switched off, so the scheduler never picks it up again
+	var enabled bool
+	var nextRun sql.NullString
+	_ = database.QueryRow(`SELECT auto_refresh_enabled, next_run_at FROM jira_snapshots WHERE id = ?`, pastSnapID).
+		Scan(&enabled, &nextRun)
+	if enabled || nextRun.Valid {
+		t.Errorf("expected ended job to be turned off, got enabled=%v next_run_at=%q", enabled, nextRun.String)
+	}
+
+	// An upcoming job sleeps until its start date without logging anything
+	futureSnapID := "snap-future"
+	_, _ = database.Exec(`
+		INSERT INTO jira_snapshots (id, team_id, name, start_date, end_date, auto_refresh_enabled, auto_refresh_time, auto_refresh_timezone)
+		VALUES (?, ?, ?, ?, ?, 1, '09:00', 'UTC')
+	`, futureSnapID, teamID, "Next Sprint", "2099-01-01", "2099-01-15")
+	if _, err := jiraH.ExecuteAutoRefresh(teamID, futureSnapID, "scheduled"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var next string
+	var logged int
+	_ = database.QueryRow(`SELECT strftime('%Y-%m-%d %H:%M', next_run_at) FROM jira_snapshots WHERE id = ?`, futureSnapID).Scan(&next)
+	_ = database.QueryRow(`SELECT COUNT(*) FROM jira_auto_refresh_audits WHERE snapshot_id = ?`, futureSnapID).Scan(&logged)
+	if next != "2099-01-01 09:00" || logged != 0 {
+		t.Errorf("expected next run at start date and no audit, got next=%q audits=%d", next, logged)
 	}
 }
 

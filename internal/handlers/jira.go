@@ -946,8 +946,40 @@ func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string)
 
 	// Refresh only between active dates and not after this
 	if triggerType == "scheduled" && !isActive {
-		msg := fmt.Sprintf("Auto-refresh skipped: snapshot active window is %s to %s (currently %s)", startDate, endDate, dateStatus)
-		nextRun := scheduler.NextRunValue(autoRefreshTime, timezone, startTime)
+		// Not started yet: sleep until the first run on or after the start date.
+		if dateStatus == "upcoming" {
+			msg := fmt.Sprintf("Auto-refresh waiting for the sprint to start on %s", startDate)
+			from := startTime
+			if start, err := time.ParseInLocation("2006-01-02", startDate, scheduler.Location(timezone)); err == nil {
+				from = start.Add(-time.Second)
+			}
+			if _, err := h.DB.Exec(`UPDATE jira_snapshots SET next_run_at = ? WHERE id = ? AND team_id = ?`,
+				scheduler.NextRunValue(autoRefreshTime, timezone, from), snapshotID, teamID); err != nil {
+				return nil, fmt.Errorf("reschedule auto-refresh: %w", err)
+			}
+			return &models.JiraAutoRefreshAudit{
+				SnapshotID:   snapshotID,
+				SnapshotName: name,
+				TeamID:       teamID,
+				TriggeredAt:  startTime,
+				TriggerType:  triggerType,
+				Status:       "skipped",
+				Message:      msg,
+			}, nil
+		}
+
+		// Ended: turn the job off so it is never picked up again, and record that once.
+		msg := fmt.Sprintf("Auto-refresh turned off: sprint ended on %s", endDate)
+		if _, err := h.DB.Exec(`
+			UPDATE jira_snapshots
+			SET auto_refresh_enabled = 0,
+			    last_auto_refresh_status = 'skipped',
+			    last_auto_refresh_msg = ?,
+			    next_run_at = NULL
+			WHERE id = ? AND team_id = ?
+		`, msg, snapshotID, teamID); err != nil {
+			return nil, fmt.Errorf("turn off auto-refresh: %w", err)
+		}
 
 		auditID := uuid.NewString()
 		_, _ = h.DB.Exec(`
@@ -955,14 +987,6 @@ func (h *JiraHandler) ExecuteAutoRefresh(teamID, snapshotID, triggerType string)
 				id, snapshot_id, team_id, triggered_at, trigger_type, status, message, duration_ms
 			) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, 'skipped', ?, 0)
 		`, auditID, snapshotID, teamID, triggerType, msg)
-
-		_, _ = h.DB.Exec(`
-			UPDATE jira_snapshots
-			SET last_auto_refresh_status = 'skipped',
-			    last_auto_refresh_msg = ?,
-			    next_run_at = ?
-			WHERE id = ? AND team_id = ?
-		`, msg, nextRun, snapshotID, teamID)
 
 		return &models.JiraAutoRefreshAudit{
 			ID:           auditID,
