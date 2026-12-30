@@ -17,7 +17,7 @@ func TestComputeDeliveryStats(t *testing.T) {
 		issue("indeterminate", "2026-06-02T10:00:00.000Z", 1, false),
 	}}, "2026-06-01", "2026-06-12")
 
-	want := models.DeliveryStats{DeliveredSP: 5, DeliveredUnplannedSP: 2, SpilloverCount: 2, SpilloverSP: 6, UnplannedCount: 1, UnplannedHours: 1, HoursLogged: 5}
+	want := models.DeliveryStats{DeliveredSP: 5, DeliveredUnplannedSP: 2, UnplannedCount: 1, UnplannedHours: 1, HoursLogged: 5}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}

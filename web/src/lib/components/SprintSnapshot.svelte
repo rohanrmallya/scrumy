@@ -44,7 +44,7 @@
     <a class="link" href="/teams/{teamID}/snapshots/{snapshot.id}">{snapshot.name}</a>
     {#if started && snapshot.data_state !== 'none'}
       <span class="text-muted">
-        {snapshot.stats.delivered_sp} SP delivered · {snapshot.stats.spillover_sp} SP {snapshot.data_state === 'complete' ? 'spilled over' : 'open'}
+        {snapshot.stats.delivered_sp} SP delivered
       </span>
     {/if}
     {#if datesDiffer}

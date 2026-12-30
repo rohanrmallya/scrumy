@@ -46,15 +46,11 @@
           <div class="value">{d.total_epics_delivered}</div>
         </div>
         <div class="metric-box">
-          <label>Spillovers</label>
-          <div class="value" style="color: {d.spillovers > 0 ? '#DC2626' : 'inherit'}">{d.spillovers}</div>
-        </div>
-        <div class="metric-box">
           <label>Work Hours</label>
           <div class="value">{d.total_hours_logged}</div>
         </div>
         <div class="metric-box">
-          <label>Avg SP/Hr</label>
+          <label>Hrs / Story Point</label>
           <div class="value">{d.avg_hours_per_sp.toFixed(1)}</div>
         </div>
         <div class="metric-box">

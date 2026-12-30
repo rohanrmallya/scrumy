@@ -89,7 +89,7 @@ func TestSprintSnapshotsAndForecast(t *testing.T) {
 	for _, s := range f.Snapshots {
 		switch s.ID {
 		case past:
-			if s.Name != "Sprint 1" || s.DataState != "complete" || s.Stats.SpilloverSP != 5 || s.PlannedSP == nil || *s.PlannedSP != 10 {
+			if s.Name != "Sprint 1" || s.DataState != "complete" || s.PlannedSP == nil || *s.PlannedSP != 10 {
 				t.Fatalf("past snapshot %+v", s)
 			}
 		case next:

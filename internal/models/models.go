@@ -312,7 +312,6 @@ type PreviousData struct {
 	AvgHoursPerSP       float64 `json:"avg_hours_per_sp"`
 	PlannedSP           float64 `json:"planned_sp"`
 	ExecutedSP          float64 `json:"executed_sp"`
-	Spillovers          int     `json:"spillovers"`
 	TotalEpicsDelivered int     `json:"total_epics_delivered"`
 }
 
@@ -383,8 +382,6 @@ type SavedJourney struct {
 type DeliveryStats struct {
 	DeliveredSP          float64 `json:"delivered_sp"`
 	DeliveredUnplannedSP float64 `json:"delivered_unplanned_sp"`
-	SpilloverCount       int     `json:"spillover_count"` // issues not done by the end date
-	SpilloverSP          float64 `json:"spillover_sp"`
 	UnplannedCount       int     `json:"unplanned_count"`
 	UnplannedHours       float64 `json:"unplanned_hours"`
 	HoursLogged          float64 `json:"hours_logged"`
