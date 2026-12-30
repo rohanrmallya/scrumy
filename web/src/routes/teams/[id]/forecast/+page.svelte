@@ -63,7 +63,7 @@
       <div class="stats">
         <div class="stat"><p class="stat-label">Velocity{forecast.velocity.sprints ? `, average of ${forecast.velocity.sprints}` : ''}</p><p class="stat-value">{forecast.velocity.sprints ? forecast.velocity.average : '—'}</p></div>
         <div class="stat"><p class="stat-label">Next target</p><p class="stat-value">{next?.target_sp ?? '—'}</p></div>
-        <div class="stat"><p class="stat-label">Last spillover, points</p><p class="stat-value">{latest?.snapshot.stats.spillover_sp ?? '—'}</p></div>
+        <div class="stat"><p class="stat-label">Last delivered, points</p><p class="stat-value">{latest?.snapshot.stats.delivered_sp ?? '—'}</p></div>
         <div class="stat"><p class="stat-label">Last unplanned, hours</p><p class="stat-value">{latest?.snapshot.stats.unplanned_hours ?? '—'}</p></div>
       </div>
 
@@ -84,7 +84,6 @@
                 <th class="right">Delivered SP</th>
                 <th class="right">Unplanned SP</th>
                 <th class="right">Unplanned hours</th>
-                <th class="right">Spillover</th>
               </tr>
             </thead>
             <tbody>
@@ -103,10 +102,6 @@
                   <td class="right font-semibold">{snapshot.stats.delivered_sp}</td>
                   <td class="right">{snapshot.stats.delivered_unplanned_sp}</td>
                   <td class="right">{snapshot.stats.unplanned_hours}</td>
-                  <td class="right nowrap">
-                    {#if sprint.state === 'active'}<span class="text-faint">{snapshot.stats.spillover_sp} SP open</span>
-                    {:else}{snapshot.stats.spillover_sp} SP · {snapshot.stats.spillover_count} issue{snapshot.stats.spillover_count === 1 ? '' : 's'}{/if}
-                  </td>
                 </tr>
               {/each}
             </tbody>
@@ -115,8 +110,8 @@
       </section>
 
       <p class="help">
-        Delivered counts issues that reached Done between the sprint's dates. Spillover counts issues in the snapshot that did not.
-        A snapshot only holds issues that changed status category or had time logged, so committed work nobody touched is not in it.
+        Delivered counts issues that reached Done between the sprint's dates.
+        A snapshot only holds issues that changed status category or had time logged, so work nobody touched is not in it.
         Unplanned is whatever you label unplanned on a snapshot's Issues tab.
       </p>
     </div>

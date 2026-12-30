@@ -23,7 +23,7 @@
   let changes = $state<Change[]>([{ title: '', content: '', tags: [] }]);
   let prevData = $state<PreviousData>({
     total_sp_delivered: 0, total_hours_logged: 0,
-    avg_hours_per_sp: 0, planned_sp: 0, executed_sp: 0, spillovers: 0, total_epics_delivered: 0
+    avg_hours_per_sp: 0, planned_sp: 0, executed_sp: 0, total_epics_delivered: 0
   });
   let epics = $state<Epic[]>([{
     id: '', title: '', summary: '', why_needed: '', when_doing: '', audience: '', total_sp: 0
@@ -190,10 +190,6 @@
         <div class="form-group">
           <label class="label">Hours per Story Point</label>
           <input type="number" class="input" bind:value={prevData.avg_hours_per_sp} min="0" step="0.1" />
-        </div>
-        <div class="form-group">
-          <label class="label">Spillovers (if any)</label>
-          <input type="number" class="input" bind:value={prevData.spillovers} min="0" />
         </div>
       </div>
       <div class="grid-2">

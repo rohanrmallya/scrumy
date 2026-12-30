@@ -119,7 +119,7 @@ go test ./...
 make build
 ```
 
-`npm run check` already reports type errors on `main` (49 at the time of writing), so look for new ones rather than a clean result. There are no front end tests; try your change in the browser.
+`npm run check` already reports type errors on `main` (36 at the time of writing), so look for new ones rather than a clean result. There are no front end tests; try your change in the browser.
 
 If you changed how a page looks, update the README images:
 

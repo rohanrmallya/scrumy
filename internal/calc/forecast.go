@@ -29,8 +29,7 @@ func ComputeDeliveryStats(data *models.JiraSnapshotData, start, end string) mode
 		}
 		switch {
 		case !done || changed > end:
-			s.SpilloverCount++
-			s.SpilloverSP += issue.StoryPoints
+			// Not delivered in this window.
 		case changed != "" && changed < start:
 			// Finished in an earlier sprint and only had time logged in this one.
 		default:
@@ -40,7 +39,7 @@ func ComputeDeliveryStats(data *models.JiraSnapshotData, start, end string) mode
 			}
 		}
 	}
-	for _, v := range []*float64{&s.DeliveredSP, &s.DeliveredUnplannedSP, &s.SpilloverSP, &s.UnplannedHours, &s.HoursLogged} {
+	for _, v := range []*float64{&s.DeliveredSP, &s.DeliveredUnplannedSP, &s.UnplannedHours, &s.HoursLogged} {
 		*v = math.Round(*v*100) / 100
 	}
 	return s

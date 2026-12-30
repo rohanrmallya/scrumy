@@ -31,7 +31,6 @@
       data = {
         ...data,
         planned_sp: figures?.planned_sp ?? data.planned_sp,
-        spillovers: figures?.spillovers ?? data.spillovers,
         total_sp_delivered: delivered,
         executed_sp: delivered,
         total_hours_logged: total.hours_logged,

@@ -126,8 +126,6 @@ export interface Sprint {
 export interface DeliveryStats {
 	delivered_sp: number;
 	delivered_unplanned_sp: number;
-	spillover_count: number;
-	spillover_sp: number;
 	unplanned_count: number;
 	unplanned_hours: number;
 	hours_logged: number;
@@ -205,7 +203,6 @@ export interface PreviousData {
 	avg_hours_per_sp: number;
 	planned_sp: number;
 	executed_sp: number;
-	spillovers: number;
 	total_epics_delivered: number;
 }
 

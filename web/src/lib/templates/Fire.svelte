@@ -73,7 +73,6 @@
 
     {:else if slide.type === 'metrics'}
       {@const d = slide.data as PreviousData}
-      {@const sc = d.spillovers === 0 ? { bg:'rgba(255,100,50, 0.1)', border:'rgba(255,100,50, 0.25)', text:'#FF8C42' } : d.spillovers <= 8 ? { bg:'rgba(255, 160, 0, 0.1)', border:'rgba(255, 160, 0, 0.25)', text:'#FFB347' } : { bg:'rgba(255, 50, 20, 0.15)', border:'rgba(255, 50, 20, 0.3)', text:'#FF4444' }}
       <div style="height:100%; padding:40px 60px; display:flex; flex-direction:column; font-family:'Inter', sans-serif;">
         <div style="margin-bottom:40px;" class="fade-in-up">
           <h1 style="font-size:42px; font-weight:800; color:#fff; margin-bottom:8px; letter-spacing:-0.02em;">Sprint Review: Metrics</h1>
@@ -87,20 +86,11 @@
               <span style="font-size:24px; color:rgba(255,200,150,0.4); margin-left:8px;">points</span>
             </div>
           </div>
-          <div class="fire-card fade-in-up" style="padding:24px; display:flex; flex-direction:column; justify-content:space-between; animation-delay: 0.2s;">
+          <div class="fire-card fade-in-up" style="grid-column: span 2; padding:24px; display:flex; flex-direction:column; justify-content:space-between; animation-delay: 0.2s;">
             <span style="font-size:12px; font-weight:700; color:rgba(255,200,150,0.6); text-transform:uppercase; letter-spacing:0.05em;">Total Epics Delivered</span>
             <div style="display:flex; align-items:baseline; gap:8px;">
               <span style="font-size:56px; font-weight:800; color:#fff;">{d.total_epics_delivered}</span>
               <span style="font-size:18px; color:rgba(255,200,150,0.4);">epics</span>
-            </div>
-          </div>
-          <div class="fire-card fade-in-up" style="background:{sc.bg}; border:1px solid {sc.border}; border-radius:24px; backdrop-filter: blur(12px); padding:24px; display:flex; flex-direction:column; justify-content:space-between; position:relative; animation-delay: 0.3s;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-              <span style="font-size:12px; font-weight:700; color:{sc.text}; text-transform:uppercase; letter-spacing:0.05em;">Spillovers</span>
-            </div>
-            <div style="display:flex; align-items:baseline; gap:8px;">
-              <span style="font-size:56px; font-weight:800; color:{sc.text};">{d.spillovers}</span>
-              <span style="font-size:18px; color:{sc.text}; opacity:0.8;">pts</span>
             </div>
           </div>
           <div class="fire-card fade-in-up" style="grid-column: span 2; padding:24px; display:flex; flex-direction:column; justify-content:space-between; animation-delay: 0.4s;">

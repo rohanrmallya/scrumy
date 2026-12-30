@@ -843,7 +843,6 @@
           avg_hours_per_sp: computedData.avgHoursPerSP,
           planned_sp: figures?.planned_sp ?? 0,
           executed_sp: delivered,
-          spillovers: figures?.spillovers ?? 0,
           total_epics_delivered: 0,
         },
         feedback: ['', ''],

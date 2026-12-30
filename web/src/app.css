@@ -23,6 +23,7 @@
   --c-on-ink:     #FFFFFF;
   --c-primary:    #3556D8;
   --c-primary-lt: #EDF1FE;
+  --c-bar:        #C9D5FB;
 
   /* Status */
   --c-success:    #0B7A4F;
@@ -77,6 +78,7 @@
   --c-on-ink:     #111214;
   --c-primary:    #93A8FF;
   --c-primary-lt: #1C2340;
+  --c-bar:        #2F3C70;
 
   --c-success:    #52C98F;
   --c-success-lt: #11281D;
@@ -567,6 +569,9 @@ select.input {
   overflow: hidden;
   z-index: 1;
 }
+
+/* Start slides below the toolbar. Fullscreen hides it, so they get the whole screen. */
+.slide-viewer:not(.is-fullscreen) .slide-area { margin-top: 56px; }
 
 .slide-viewer .slide-controls,
 .slide-viewer .slide-nav {

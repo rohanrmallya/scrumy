@@ -25,16 +25,6 @@ export function targetAdvice(target: number, velocity: Forecast['velocity']) {
 	return { tone: 'success' as const, text: `Your target is ${round1(target)}, in line with recent delivery: ${history}.` };
 }
 
-/** The last finished sprint before `next` that left work behind, if it was the latest one. */
-export function carriedInto(f: Forecast, next: ForecastSprint) {
-	const previous = f.sprints
-		.filter((s) => s.in_history && s.state === 'finished' && s.end_date <= next.start_date)
-		.sort((a, b) => b.end_date.localeCompare(a.end_date))[0];
-	const snapshot = previous && snapshotsByID(f).get(previous.snapshot_id);
-	if (!snapshot || snapshot.data_state !== 'complete' || !snapshot.stats.spillover_count) return null;
-	return { sprint: previous.sprint_name, ...snapshot.stats };
-}
-
 export interface TrendPoint {
 	sprint: ForecastSprint;
 	snapshot: ForecastSnapshot;
@@ -51,16 +41,14 @@ export function trend(f: Forecast): TrendPoint[] {
 
 /**
  * Sprint figures for the slides, taken from the linked snapshots. Planned points need every
- * snapshot to have a sprint; spillovers are what was still open at the end of the latest one.
+ * snapshot to have a sprint.
  */
 export function sprintFigures(f: Forecast, snapshotIDs: string[]) {
 	const picked = f.snapshots.filter((s) => snapshotIDs.includes(s.id));
 	if (picked.length === 0) return null;
-	const latest = picked.reduce((a, b) => (b.end_date > a.end_date ? b : a));
 	const linked = picked.every((s) => s.planned_sp !== null);
 	return {
 		planned_sp: linked ? round1(picked.reduce((sum, s) => sum + s.planned_sp!, 0)) : null,
-		spillovers: latest.stats.spillover_count,
 		delivered_sp: linked ? round1(picked.reduce((sum, s) => sum + s.stats.delivered_sp, 0)) : null
 	};
 }
